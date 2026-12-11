@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OnMark</title>
+<meta name="theme-color" content="#16181c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OnMark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet camera-monitor tool; IDEA: the field monitor clipped to a camera rig;
+   PICTURE: the live frame itself; COLOUR/TYPE: charcoal body, tally red, go green, reference pink, Hanken Grotesk;
+   LAYOUT: controls | stage | match + takes */
+:root{color-scheme:dark;--bg:#0e0f11;--pan:#16181c;--pan2:#1d2025;--line:#2a2e35;--ink:#eceef1;--mut:#9ba1aa;--rec:#ff3b30;--go:#34d27b;--warn:#ffb340;--refc:#ff3b6b}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Hanken Grotesk",system-ui,-apple-system,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{height:56px;display:flex;align-items:center;gap:16px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--pan)}
+.brand{font-weight:700;font-size:18px;letter-spacing:-.01em;white-space:nowrap}
+.brand span{font-weight:500;color:var(--mut);font-size:13px;margin-left:8px}
+.caminfo{flex:1;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rectime{font-variant-numeric:tabular-nums;color:var(--rec);font-weight:600;white-space:nowrap}
+.rec{min-height:40px;padding:0 18px;border-radius:999px;border:0;background:var(--rec);color:#fff;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:8px}
+.rec::before{content:"";width:10px;height:10px;border-radius:50%;background:#fff}
+.rec.on::before{border-radius:2px}
+.rec:disabled{opacity:.35;cursor:default}
+</style>
+<header class="top">
+  <div class="brand">OnMark<span>UGC framing monitor · v<b id="ver" style="font-weight:500">1.0.0</b></span></div>
+  <button class="btn" id="updBtn" hidden style="border-color:var(--go);color:var(--go)">Update ready – reload</button>
+  <div class="caminfo" id="camInfo">Camera off</div>
+  <span class="rectime" id="recTime" hidden>● 00:00</span>
+  <button class="rec" id="recBtn" disabled title="Space">Record</button>
+</header>
+
+<style>
+.app{display:grid;grid-template-columns:300px minmax(0,1fr) 290px;height:calc(100vh - 56px)}
+.panel{background:var(--pan);overflow:auto;padding:6px 0 24px}
+#controls{border-right:1px solid var(--line)}
+#side{border-left:1px solid var(--line)}
+details{border-bottom:1px solid var(--line);padding:4px 16px 14px}
+summary{cursor:pointer;font-weight:600;padding:10px 0 6px;list-style:none;display:flex;justify-content:space-between}
+summary::after{content:"+";color:var(--mut)}details[open] summary::after{content:"–"}
+.row{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+.row>label{color:var(--mut);font-size:13px;flex:1 1 100%}
+.lbl{color:var(--mut);font-size:13px;margin:10px 0 4px}
+select,input[type=number],input[type=text]{width:100%;min-height:36px;background:var(--pan2);border:1px solid var(--line);border-radius:8px;padding:0 10px}
+input[type=range]{width:100%;accent-color:var(--ink)}
+input[type=color]{width:44px;height:32px;border:1px solid var(--line);border-radius:8px;background:var(--pan2);padding:2px}
+.chk{display:flex;align-items:center;gap:8px;margin:7px 0;cursor:pointer;color:var(--ink)}
+.chk input{width:16px;height:16px;accent-color:var(--go)}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button{flex:1 1 auto;min-height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--pan2);cursor:pointer;font-size:13px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--ink);color:#111;border-color:var(--ink);font-weight:600}
+.btn{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--pan2);cursor:pointer;font-size:13px}
+.btn:hover,.seg button:hover{border-color:#4a505a}
+.btn.full{width:100%}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #7fb4ff;outline-offset:2px}
+.note{color:var(--mut);font-size:12.5px;margin:8px 0 0}
+.meter{height:6px;border-radius:3px;background:var(--pan2);overflow:hidden;flex:1}
+.meter i{display:block;height:100%;width:0;background:var(--go);transition:width .08s}
+.thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.thumbs button{position:relative;aspect-ratio:9/16;border-radius:6px;border:2px solid transparent;background:var(--pan2) center/cover;cursor:pointer;padding:0}
+.thumbs button[aria-pressed=true]{border-color:var(--go)}
+.thumbs .x{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:#000a;color:#fff;font-size:12px;line-height:20px;text-align:center}
+.thumbs .solid{display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--mut)}
+.file{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.setup{display:flex;gap:6px;align-items:center;margin:6px 0}
+.setup span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+<main class="app">
+<aside class="panel" id="controls">
+  <details open>
+    <summary>Camera</summary>
+    <div class="row"><label for="camSel">Camera</label><select id="camSel"><option value="">Start the camera first</option></select></div>
+    <div class="row"><label for="micSel">Microphone</label><select id="micSel"><option value="">Default</option></select><div class="meter"><i id="meter"></i></div></div>
+    <div class="lbl">Rotate image</div>
+    <div class="seg" data-seg="rot"><button data-v="0">0°</button><button data-v="90">90°</button><button data-v="180">180°</button><button data-v="270">270°</button></div>
+    <label class="chk"><input type="checkbox" data-k="mirror">Mirror the preview (M)</label>
+    <p class="note">iPhone not listed? Unlock it, keep it near the Mac, same Apple ID, Wi‑Fi and Bluetooth on. If the picture is sideways, use Rotate.</p>
+  </details>
+
+  <details open>
+    <summary>Reference video</summary>
+    <label class="btn full file">Upload reference video<input type="file" id="refFile" accept="video/*"></label>
+    <div class="note" id="refName">No reference loaded</div>
+    <div class="lbl">Show it as (O)</div>
+    <div class="seg" data-seg="refMode"><button data-v="off">Off</button><button data-v="side">Side by side</button><button data-v="ghost">Ghost</button><button data-v="outline">Outline</button><button data-v="wipe">Wipe</button></div>
+    <div class="row"><label>Strength</label><input type="range" min="0.05" max="1" step="0.01" data-k="refOp"></div>
+    <div class="row" data-show="refMode:wipe"><label>Wipe position</label><input type="range" min="0" max="1" step="0.01" data-k="wipe"></div>
+    <div class="row" data-show="refMode:outline"><label>Outline colour</label><input type="color" data-k="lineColor"></div>
+    <label class="chk"><input type="checkbox" data-k="pose">Pose match (alignment hints)</label>
+    <label class="chk"><input type="checkbox" data-k="skel">Show body skeletons</label>
+    <label class="chk"><input type="checkbox" data-k="playOnRec">Restart reference when I hit record</label>
+    <label class="chk"><input type="checkbox" data-k="refAudio">Hear reference audio (use headphones)</label>
+  </details>
+
+  <details open>
+    <summary>Framing</summary>
+    <div class="seg" data-seg="aspect"><button data-v="tiktok">TikTok 9:16</button><button data-v="reels">Reels 9:16</button><button data-v="shorts">Shorts 9:16</button><button data-v="feed">IG feed 4:5</button><button data-v="square">1:1</button><button data-v="portrait">3:4</button><button data-v="youtube">YouTube 16:9</button><button data-v="custom">Custom</button></div>
+    <div class="row" data-show="aspect:custom"><label>Custom ratio (width : height)</label><input type="number" min="1" max="100" step="0.1" data-k="cw" style="flex:1"><span>:</span><input type="number" min="1" max="100" step="0.1" data-k="ch" style="flex:1"></div>
+    <label class="chk"><input type="checkbox" data-k="safe">App UI safe zones (vertical formats)</label>
+    <label class="chk"><input type="checkbox" data-k="grid">Rule-of-thirds grid</label>
+    <label class="chk"><input type="checkbox" data-k="center">Centre cross</label>
+    <div class="row"><button class="btn" id="addGuide">Add guide line</button><button class="btn" id="clrGuide">Clear lines</button></div>
+    <p class="note">Drag guide lines on the preview to mark eye line, table edge or floor. Double‑click a line to remove it.</p>
+  </details>
+
+  <details open>
+    <summary>Background (preview only)</summary>
+    <div class="seg" data-seg="bgMode"><button data-v="off">Off</button><button data-v="green">Green screen</button><button data-v="ai">AI cutout</button></div>
+    <div data-show="bgMode:green">
+      <div class="row"><label>Key colour</label><input type="color" data-k="keyColor"><button class="btn" id="pickBtn">Pick from video</button></div>
+      <div class="row"><label>Tolerance</label><input type="range" min="0" max="0.4" step="0.005" data-k="tol"></div>
+      <div class="row"><label>Edge softness</label><input type="range" min="0.005" max="0.3" step="0.005" data-k="soft"></div>
+      <div class="row"><label>Remove green spill</label><input type="range" min="0" max="1" step="0.01" data-k="spill"></div>
+    </div>
+    <div data-show="bgMode:ai">
+      <div class="row"><label>Edge softness</label><input type="range" min="0.02" max="0.6" step="0.01" data-k="aiSoft"></div>
+      <label class="chk"><input type="checkbox" data-k="aiFlip">Flip mask (if you see the room instead of you)</label>
+      <p class="note" id="aiNote">Runs on your Mac in real time. First use downloads the AI model (needs internet).</p>
+    </div>
+    <label class="chk"><input type="checkbox" data-k="matte">Show matte (white = you)</label>
+    <label class="btn full file" style="margin-top:8px">Add background images<input type="file" id="bgFile" accept="image/*" multiple></label>
+    <div class="thumbs" id="thumbs"></div>
+    <div class="row"><label>Colour when no image</label><input type="color" data-k="bgColor"></div>
+    <p class="note">Backgrounds are never recorded. Takes are always your clean camera video.</p>
+  </details>
+
+  <details>
+    <summary>Recording</summary>
+    <div class="lbl">What to record</div>
+    <div class="seg" data-seg="recWhat"><button data-v="framed">Framed crop</button><button data-v="full">Full camera frame</button></div>
+    <div class="row"><label for="cdSel">Countdown</label><select id="cdSel" data-k="countdown"><option value="0">None</option><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></div>
+    <p class="note" id="outInfo">Output size shows once the camera is on.</p>
+  </details>
+
+  <details>
+    <summary>Saved setups</summary>
+    <div class="row"><input type="text" id="setupName" placeholder="e.g. Kitchen, serum shot"><button class="btn" id="saveSetup">Save</button></div>
+    <p class="note">Saves the reference video, background, framing, guides and key settings in this browser.</p>
+    <div id="setups"></div>
+  </details>
+</aside>
+
+<style>
+.stagewrap{position:relative;display:flex;flex-direction:column;min-height:0;background:#08090a}
+.stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:12px;padding:14px}
+.screen{position:relative;flex:none;background:#000;border-radius:6px;overflow:hidden;box-shadow:0 0 0 1px #24272d}
+.screen canvas{position:absolute;inset:0;width:100%;height:100%}
+#ov{touch-action:none}
+.tag{position:absolute;left:8px;top:8px;font-size:11px;font-weight:600;padding:2px 7px;border-radius:4px;background:#000a;color:#fff;pointer-events:none}
+.tag.ref{color:var(--refc)}
+.count{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:clamp(80px,14vw,180px);font-weight:700;color:#fff;text-shadow:0 4px 30px #000;pointer-events:none}
+.recring{position:absolute;inset:0;border:3px solid var(--rec);border-radius:6px;pointer-events:none;display:none}
+.refbar{display:flex;align-items:center;gap:10px;padding:8px 14px 12px;border-top:1px solid #1b1d21}
+.refbar input[type=range]{flex:1}
+.refbar .t{font-variant-numeric:tabular-nums;color:var(--mut);font-size:12.5px;white-space:nowrap}
+.refbar select{width:auto;min-height:32px}
+.ib{min-width:40px;min-height:34px;border-radius:8px;border:1px solid var(--line);background:var(--pan2);cursor:pointer}
+.start{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;background:#08090aee}
+.card{max-width:430px;background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:26px}
+.card h1{font-size:30px;line-height:1.08;margin:0 0 10px;letter-spacing:-.02em;text-wrap:balance}
+.card ol{padding-left:20px;color:var(--mut);margin:12px 0 18px}
+.card li{margin:4px 0}
+.go{min-height:46px;width:100%;border:0;border-radius:10px;background:var(--ink);color:#111;font-weight:700;font-size:16px;cursor:pointer}
+.err{color:var(--warn);font-size:13px;margin-top:12px}
+</style>
+<section class="stagewrap">
+  <div class="stage" id="stage">
+    <div class="screen" id="refScreen" hidden><canvas id="refC"></canvas><div class="tag ref">Reference</div></div>
+    <div class="screen" id="liveScreen"><canvas id="gl"></canvas><canvas id="ov"></canvas><div class="tag">Live</div><div class="recring" id="recRing"></div><div class="count" id="count"></div></div>
+  </div>
+  <div class="refbar" id="refBar">
+    <button class="ib" id="refPlay" title="Play / pause reference">▶</button>
+    <button class="ib" id="refStart" title="Back to start">⏮</button>
+    <input type="range" id="refScrub" min="0" max="1000" value="0" aria-label="Reference position">
+    <span class="t" id="refT">0:00 / 0:00</span>
+    <select data-k="speed" aria-label="Reference speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option></select>
+  </div>
+  <div class="start" id="startCard">
+    <div class="card">
+      <h1>Hit the same mark every take</h1>
+      <ol>
+        <li>Mount your iPhone near this Mac, locked and on the same Apple ID.</li>
+        <li>Start the camera and choose “iPhone Camera” if it isn’t picked automatically.</li>
+        <li>Upload a reference video, then match the ghost, outline or pose hints.</li>
+      </ol>
+      <button class="go" id="startBtn">Start camera</button>
+      <div class="err" id="startErr"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.match{padding:16px;border-bottom:1px solid var(--line)}
+.score{display:flex;align-items:center;gap:14px}
+.ring{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c,#444) calc(var(--p,0)*1%),#262a30 0);flex:none}
+.ring b{width:68px;height:68px;border-radius:50%;background:var(--pan);display:grid;place-items:center;font-size:24px;font-variant-numeric:tabular-nums}
+.verdict{font-size:20px;font-weight:700;line-height:1.1}
+.sub{color:var(--mut);font-size:12.5px;margin-top:4px}
+.hints{list-style:none;padding:0;margin:14px 0 0}
+.hints li{padding:8px 10px;border-radius:8px;background:var(--pan2);margin:6px 0;display:flex;gap:8px}
+.hints li i{font-style:normal;flex:none;width:18px;text-align:center}
+.hints li.ok{color:var(--mut)}
+.h3{font-weight:600;margin:16px 0 4px}
+.takes{padding:4px 16px 16px}
+.take{background:var(--pan2);border-radius:10px;padding:8px;margin:8px 0}
+.take video{width:100%;max-height:220px;border-radius:6px;background:#000;display:block}
+.take .meta{display:flex;justify-content:space-between;color:var(--mut);font-size:12.5px;margin:6px 2px}
+.take .acts{display:flex;gap:6px;flex-wrap:wrap}
+.take .acts>*{flex:1;text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.keys{color:var(--mut);font-size:12px;padding:0 16px}
+@media (max-width:1150px){.app{grid-template-columns:280px minmax(0,1fr);height:auto}.stagewrap{height:calc(100vh - 56px);position:sticky;top:0}#side{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}#controls{max-height:calc(100vh - 56px)}}
+@media (max-width:760px){.app{grid-template-columns:minmax(0,1fr)}.stagewrap{height:72vh;position:relative}#controls{max-height:none;order:2}#side{order:3}.brand span{display:none}}
+</style>
+<aside class="panel" id="side">
+  <div class="match">
+    <div class="score">
+      <div class="ring" id="ring"><b id="scoreN">–</b></div>
+      <div><div class="verdict" id="verdict">Waiting</div><div class="sub" id="verdictSub">Start the camera</div></div>
+    </div>
+    <ul class="hints" id="hints"></ul>
+    <div class="h3">Light check</div>
+    <ul class="hints" id="light"><li class="ok"><i>·</i>Needs the camera and a person in frame</li></ul>
+  </div>
+  <div class="takes">
+    <div class="h3">Takes</div>
+    <div id="takes"><p class="note">Your recorded takes show up here. They stay until you close the page, so save the good ones.</p></div>
+  </div>
+  <p class="keys">Space record · M mirror · O cycle reference view</p>
+</aside>
+</main>
+
+<video id="cam" playsinline muted autoplay style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video>
+<video id="ref" playsinline muted loop preload="auto" style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cam=$('cam'),ref=$('ref'),glC=$('gl'),ovC=$('ov'),refC=$('refC');
+const DEF={camId:'',micId:'',rot:0,mirror:true,aspect:'tiktok',cw:9,ch:16,bgMode:'off',keyColor:'#00b140',tol:0.06,soft:0.1,spill:0.6,matte:false,aiSoft:0.3,aiFlip:false,refMode:'ghost',refOp:0.45,lineColor:'#ff3b6b',wipe:0.5,playOnRec:true,refAudio:false,pose:true,skel:true,grid:false,center:false,safe:true,guides:[],recWhat:'framed',countdown:3,bgColor:'#2b2f36',speed:1};
+let S={...DEF};
+try{Object.assign(S,JSON.parse(localStorage.getItem('onmark.settings')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('onmark.settings',JSON.stringify(S))}catch(e){}};
+const ASP={tiktok:[9,16],reels:[9,16],shorts:[9,16],feed:[4,5],square:[1,1],portrait:[3,4],youtube:[16,9]};
+const aspect=()=>S.aspect==='custom'?Math.max(.1,+S.cw||9)/Math.max(.1,+S.ch||16):(ASP[S.aspect]||ASP.tiktok)[0]/(ASP[S.aspect]||ASP.tiktok)[1];
+const REFM={off:0,side:1,ghost:2,outline:3,wipe:4};
+const hex2=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+const toHex=(r,g,b)=>'#'+[r,g,b].map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+const fmt=s=>{s=Math.max(0,s|0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+
+/* ---------- geometry: frame <-> source ---------- */
+function cover(w,h,r,fa){const rw=r%2?h:w,rh=r%2?w:h,ra=rw/rh;let sx=1,sy=1;if(ra>fa)sx=fa/ra;else sy=ra/fa;return{ox:(1-sx)/2,oy:(1-sy)/2,sx,sy,rw,rh,r}}
+const rotF=(u,v,r)=>r===1?[v,1-u]:r===2?[1-u,1-v]:r===3?[1-v,u]:[u,v];
+const rotI=(x,y,r)=>r===1?[1-y,x]:r===2?[1-x,1-y]:r===3?[y,1-x]:[x,y];
+const f2s=(fx,fy,c)=>rotF(c.ox+fx*c.sx,c.oy+fy*c.sy,c.r);
+const s2f=(x,y,c)=>{const[u,v]=rotI(x,y,c.r);return[(u-c.ox)/c.sx,(v-c.oy)/c.sy]};
+let cc=cover(16,9,0,9/16),rc=cover(9,16,0,9/16),bc=cover(9,16,0,9/16);
+
+/* ---------- WebGL compositor ---------- */
+const gl=glC.getContext('webgl',{premultipliedAlpha:false,antialias:false,preserveDrawingBuffer:false});
+const VS='attribute vec2 p;varying vec2 f;void main(){f=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}';
+const FS=`precision mediump float;varying vec2 f;
+uniform sampler2D tCam,tMask,tBg,tRef,tRefMask;
+uniform int rCam,rRef,bgMode,refMode,hasBg,hasRef,hasRefMask,matte,aiInv,mir,keyType;
+uniform vec4 cCam,cRef,cBg;uniform vec3 keyRgb,lineCol,bgCol;uniform float tol,soft,spill,aiLo,aiHi,refOp,wipe;uniform vec2 px;
+vec2 rot(vec2 u,int r){if(r==1)return vec2(u.y,1.-u.x);if(r==2)return 1.-u;if(r==3)return vec2(1.-u.y,u.x);return u;}
+vec2 cU(vec2 q){return rot(cCam.xy+q*cCam.zw,rCam);}
+vec2 rU(vec2 q){return rot(cRef.xy+q*cRef.zw,rRef);}
+vec2 cbcr(vec3 c){return vec2(-.1687*c.r-.3313*c.g+.5*c.b,.5*c.r-.4187*c.g-.0813*c.b);}
+float lum(vec3 c){return dot(c,vec3(.299,.587,.114));}
+void main(){
+ vec2 q=mir==1?vec2(1.-f.x,f.y):f;
+ vec2 uc=cU(q);vec3 c=texture2D(tCam,uc).rgb;vec3 fg=c;float a=1.;
+ if(bgMode==1){
+  if(keyType==1){float k=c.g-max(c.r,c.b);a=1.-smoothstep(tol,tol+soft,k);fg.g=mix(fg.g,min(fg.g,max(fg.r,fg.b)),spill);}
+  else if(keyType==2){float k=c.b-max(c.r,c.g);a=1.-smoothstep(tol,tol+soft,k);fg.b=mix(fg.b,min(fg.b,max(fg.r,fg.g)),spill);}
+  else{float d=distance(cbcr(c),cbcr(keyRgb));a=smoothstep(tol,tol+soft,d);}
+ }else if(bgMode==2){a=texture2D(tMask,uc).r;if(aiInv==1)a=1.-a;a=smoothstep(aiLo,aiHi,a);}
+ vec3 bg=hasBg==1?texture2D(tBg,cBg.xy+q*cBg.zw).rgb:bgCol;
+ vec3 col=bgMode==0?c:mix(bg,fg,a);
+ if(matte==1&&bgMode>0)col=vec3(a);
+ if(hasRef==1){
+  vec2 ur=rU(q);
+  if(refMode==2){col=mix(col,texture2D(tRef,ur).rgb,refOp);}
+  else if(refMode==3){
+   float e;vec2 d=px*2.5;
+   if(hasRefMask==1){
+    float a1=texture2D(tRefMask,rU(q+vec2(d.x,0.))).r,a2=texture2D(tRefMask,rU(q-vec2(d.x,0.))).r,a3=texture2D(tRefMask,rU(q+vec2(0.,d.y))).r,a4=texture2D(tRefMask,rU(q-vec2(0.,d.y))).r;
+    e=smoothstep(.2,.55,max(max(a1,a2),max(a3,a4))-min(min(a1,a2),min(a3,a4)));
+   }else{
+    float gx=lum(texture2D(tRef,rU(q+vec2(d.x,0.))).rgb)-lum(texture2D(tRef,rU(q-vec2(d.x,0.))).rgb);
+    float gy=lum(texture2D(tRef,rU(q+vec2(0.,d.y))).rgb)-lum(texture2D(tRef,rU(q-vec2(0.,d.y))).rgb);
+    e=smoothstep(.12,.35,length(vec2(gx,gy)));
+   }
+   col=mix(col,lineCol,e*clamp(refOp*1.8,0.,1.));
+  }else if(refMode==4){
+   if(f.x>wipe)col=texture2D(tRef,ur).rgb;
+   if(abs(f.x-wipe)<px.x*1.5)col=vec3(1.);
+  }
+ }
+ gl_FragColor=vec4(col,1.);
+}`;
+function mkS(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o}
+const prog=gl.createProgram();gl.attachShader(prog,mkS(gl.VERTEX_SHADER,VS));gl.attachShader(prog,mkS(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const aP=gl.getAttribLocation(prog,'p');gl.enableVertexAttribArray(aP);gl.vertexAttribPointer(aP,2,gl.FLOAT,false,0,0);
+gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+const U={};'tCam tMask tBg tRef tRefMask rCam rRef bgMode refMode hasBg hasRef hasRefMask matte aiInv mir keyType cCam cRef cBg keyRgb lineCol bgCol tol soft spill aiLo aiHi refOp wipe px'.split(' ').forEach(n=>U[n]=gl.getUniformLocation(prog,n));
+function mkT(unit){const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));return t}
+const TX={cam:mkT(0),mask:mkT(1),bg:mkT(2),ref:mkT(3),refMask:mkT(4)};
+['tCam','tMask','tBg','tRef','tRefMask'].forEach((n,i)=>gl.uniform1i(U[n],i));
+function up(unit,t,src){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src)}
+let mbuf=new Uint8Array(1);
+function upMask(unit,t,m){const a=m.getAsFloat32Array(),n=a.length;if(mbuf.length!==n)mbuf=new Uint8Array(n);for(let i=0;i<n;i++)mbuf[i]=a[i]*255;
+ gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,m.width,m.height,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,mbuf)}
+
+/* ---------- sizing ---------- */
+let FW=720,FH=1280;
+function sizeFrame(){const a=aspect();if(a<1){FH=1280;FW=Math.round(1280*a/2)*2}else{FW=1280;FH=Math.round(1280/a/2)*2}
+ for(const c of[glC,ovC,refC]){c.width=FW;c.height=FH}gl.viewport(0,0,FW,FH);fit()}
+function fit(){const st=$('stage'),side=S.refMode==='side'&&hasRef;$('refScreen').hidden=!side;
+ const n=side?2:1,W=st.clientWidth-28-(n-1)*12,H=st.clientHeight-28,a=FW/FH;let w=Math.min(W/n,H*a),h=w/a;w=Math.max(40,w|0);h=Math.max(40,h|0);
+ for(const s of[$('liveScreen'),$('refScreen')]){s.style.width=w+'px';s.style.height=h+'px'}}
+new ResizeObserver(fit).observe($('stage'));
+
+/* ---------- devices ---------- */
+let camStream=null,micStream=null,actx=null,analyser=null,triedAuto=false;
+async function listDevices(){let d=[];try{d=await navigator.mediaDevices.enumerateDevices()}catch(e){}
+ const cams=d.filter(x=>x.kind==='videoinput'),mics=d.filter(x=>x.kind==='audioinput');
+ const curCam=camStream?.getVideoTracks()[0]?.getSettings().deviceId||S.camId;
+ const fill=(sel,list,cur,none)=>{sel.innerHTML='';if(none){const o=document.createElement('option');o.value='';o.textContent=none;sel.appendChild(o)}
+  list.forEach((x,i)=>{const o=document.createElement('option');o.value=x.deviceId;o.textContent=x.label||('Device '+(i+1));sel.appendChild(o)});sel.value=cur||''};
+ fill($('camSel'),cams,curCam,null);fill($('micSel'),mics,S.micId,'Default microphone');return cams}
+async function startCam(){$('startErr').textContent='';
+ if(!navigator.mediaDevices?.getUserMedia){$('startErr').textContent='This browser can’t use the camera. Try Safari or Chrome on your Mac.';return}
+ if(camStream)camStream.getTracks().forEach(t=>t.stop());
+ const v={width:{ideal:3840},height:{ideal:2160},frameRate:{ideal:30}};if(S.camId)v.deviceId={exact:S.camId};
+ try{camStream=await navigator.mediaDevices.getUserMedia({video:v,audio:false})}
+ catch(e){if(S.camId){S.camId='';save();return startCam()}
+  $('startErr').textContent=e.name==='NotAllowedError'?'Camera access was blocked. Click the camera icon in the address bar, allow it, then try again.':'Couldn’t start a camera ('+e.name+'). Check the iPhone is unlocked and nearby.';return}
+ cam.srcObject=camStream;try{await cam.play()}catch(e){}
+ const cams=await listDevices();
+ if(!S.camId&&!triedAuto){triedAuto=true;const ip=cams.find(d=>/iphone/i.test(d.label)),cur=camStream.getVideoTracks()[0].getSettings().deviceId;if(ip&&ip.deviceId!==cur){S.camId=ip.deviceId;save();return startCam()}}
+ const tr=camStream.getVideoTracks()[0],st=tr.getSettings();
+ $('camInfo').textContent=(tr.label||'Camera')+' · '+(st.width||'?')+'×'+(st.height||'?')+(st.frameRate?' · '+Math.round(st.frameRate)+' fps':'');
+ $('startCard').hidden=true;$('recBtn').disabled=false;startMic()}
+async function startMic(){try{if(micStream)micStream.getTracks().forEach(t=>t.stop());
+ const a={echoCancellation:false,noiseSuppression:false,autoGainControl:false};if(S.micId)a.deviceId={exact:S.micId};
+ micStream=await navigator.mediaDevices.getUserMedia({audio:a});
+ actx=actx||new (window.AudioContext||window.webkitAudioContext)();analyser=actx.createAnalyser();analyser.fftSize=512;actx.createMediaStreamSource(micStream).connect(analyser);listDevices()}
+ catch(e){micStream=null;if(S.micId){S.micId='';save();startMic()}}}
+const abuf=new Uint8Array(512);
+function meter(){if(!analyser)return;analyser.getByteTimeDomainData(abuf);let m=0;for(const v of abuf)m=Math.max(m,Math.abs(v-128));$('meter').style.width=Math.min(100,m/128*160)+'%';$('meter').style.background=m>120?'var(--rec)':'var(--go)'}
+navigator.mediaDevices?.addEventListener?.('devicechange',()=>camStream&&listDevices());
+
+/* ---------- reference ---------- */
+let hasRef=false,refBlob=null,refNameS='',refUrl='';
+function setRef(blob,name){if(refUrl)URL.revokeObjectURL(refUrl);refBlob=blob;refNameS=name||'reference';refUrl=URL.createObjectURL(blob);hasRef=false;refPose=null;refMaskOk=false;refDirty=true;
+ ref.src=refUrl;ref.muted=!S.refAudio;$('refName').textContent=refNameS;
+ ref.onloadeddata=()=>{hasRef=true;ref.playbackRate=+S.speed||1;fit();ref.currentTime=Math.min(.05,ref.duration||0)}}
+$('refFile').onchange=e=>{const f=e.target.files[0];if(f)setRef(f,f.name);e.target.value=''};
+$('refPlay').onclick=()=>{if(!hasRef)return;ref.paused?ref.play().catch(()=>{}):ref.pause()};
+$('refStart').onclick=()=>{if(hasRef){ref.currentTime=0;refDirty=true}};
+$('refScrub').oninput=e=>{if(hasRef&&ref.duration){ref.currentTime=e.target.value/1000*ref.duration;refDirty=true}};
+ref.onended=()=>{};
+
+/* ---------- backgrounds ---------- */
+let bgs=[],bgSel=-1,bgAvg=null;
+async function addBg(blob,name){const url=URL.createObjectURL(blob),img=new Image();img.src=url;try{await img.decode()}catch(e){return}bgs.push({blob,url,img,name});selBg(bgs.length-1)}
+function selBg(i){bgSel=i;const b=bgs[i];if(b){up(2,TX.bg,b.img);const c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d');x.drawImage(b.img,0,0,8,8);bgAvg=avgPx(x.getImageData(0,0,8,8).data)}else bgAvg=null;
+ if(i>=0&&S.bgMode==='off')set('bgMode','green');renderThumbs()}
+function renderThumbs(){const t=$('thumbs');t.innerHTML='';
+ const s=document.createElement('button');s.className='solid';s.textContent='Solid colour';s.setAttribute('aria-pressed',bgSel<0);s.onclick=()=>selBg(-1);t.appendChild(s);
+ bgs.forEach((b,i)=>{const e=document.createElement('button');e.style.backgroundImage='url("'+b.url+'")';e.title=b.name;e.setAttribute('aria-pressed',i===bgSel);e.onclick=()=>selBg(i);
+  const x=document.createElement('span');x.className='x';x.textContent='×';x.onclick=ev=>{ev.stopPropagation();URL.revokeObjectURL(b.url);bgs.splice(i,1);selBg(bgSel===i?-1:bgSel>i?bgSel-1:bgSel)};e.appendChild(x);t.appendChild(e)})}
+$('bgFile').onchange=async e=>{for(const f of e.target.files)await addBg(f,f.name);e.target.value=''};
+renderThumbs();
+
+/* ---------- AI (MediaPipe, loaded on demand) ---------- */
+const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21';
+const SEG='https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
+const POSE='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
+let visP=null;const AI={},AIP={},AIF={};let aiErr='';
+function vision(){if(!visP)visP=(async()=>{const m=await import(MP+'/vision_bundle.mjs');const fs=await m.FilesetResolver.forVisionTasks(MP+'/wasm');return{m,fs}})();return visP}
+async function mk(kind){const{m,fs}=await vision();const C=kind==='seg'?m.ImageSegmenter:m.PoseLandmarker;
+ const o=kind==='seg'?{runningMode:'VIDEO',outputConfidenceMasks:true,outputCategoryMask:false}:{runningMode:'VIDEO',numPoses:1};
+ const path=kind==='seg'?SEG:POSE;
+ try{return await C.createFromOptions(fs,{...o,baseOptions:{modelAssetPath:path,delegate:'GPU'}})}catch(e){return await C.createFromOptions(fs,{...o,baseOptions:{modelAssetPath:path,delegate:'CPU'}})}}
+function need(k,kind){if(AI[k])return AI[k];if(!AIP[k]&&!AIF[k]){AIP[k]=mk(kind).then(x=>{AI[k]=x}).catch(e=>{AIF[k]=true;visP=null;aiErr='AI couldn’t load. Check your internet connection, then turn that feature off and on to retry.';console.warn(e)})}return null}
+const aiLoading=()=>Object.keys(AIP).some(k=>!AI[k]&&!AIF[k]);
+let tsN=0;const ts=()=>(tsN=Math.max(tsN+1,performance.now()));
+let camMaskOk=false,refMaskOk=false,refDirty=true,lastRefT=-1,camPose=null,refPose=null,lastCamT=-1;
+const mapLm=(l,c)=>l.map(p=>{const[x,y]=s2f(p.x,p.y,c);return{x,y,v:p.visibility??1}});
+function runAI(camOk,refOk){
+ if(camOk&&S.bgMode==='ai'){const s=need('segCam','seg');if(s)try{s.segmentForVideo(cam,ts(),r=>{const m=r.confidenceMasks;if(m&&m.length){upMask(1,TX.mask,m[m.length-1]);camMaskOk=true}})}catch(e){console.warn(e)}}
+ const wantPose=S.pose&&refOk&&camOk;
+ if(wantPose){const p=need('poseCam','pose');if(p)try{const r=p.detectForVideo(cam,ts());camPose=r.landmarks&&r.landmarks[0]?mapLm(r.landmarks[0],cc):null}catch(e){console.warn(e)}}else camPose=null;
+ if(refOk&&(S.refMode==='outline'||wantPose)&&(refDirty||ref.currentTime!==lastRefT)){
+  lastRefT=ref.currentTime;refDirty=false;
+  if(S.refMode==='outline'){const s=need('segRef','seg');if(s){try{s.segmentForVideo(ref,ts(),r=>{const m=r.confidenceMasks;if(m&&m.length){upMask(4,TX.refMask,m[m.length-1]);refMaskOk=true}})}catch(e){console.warn(e)}}else refDirty=true}
+  if(wantPose){const p=need('poseRef','pose');if(p){try{const r=p.detectForVideo(ref,ts());refPose=r.landmarks&&r.landmarks[0]?mapLm(r.landmarks[0],rc):null}catch(e){console.warn(e)}}else refDirty=true}
+ }
+ $('aiNote').textContent=aiErr||(S.bgMode==='ai'&&!camMaskOk?'Loading the AI model… (first time can take a few seconds)':'Runs on your Mac in real time. First use downloads the AI model (needs internet).')}
+
+/* ---------- overlay ---------- */
+const ov=ovC.getContext('2d'),rx=refC.getContext('2d');
+const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+function skel(ctx,P,color,dash){if(!P)return;const X=p=>(S.mirror?1-p.x:p.x)*FW,Y=p=>p.y*FH;ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=Math.max(3,FW/180);ctx.lineCap='round';ctx.setLineDash(dash?[10,8]:[]);
+ for(const[a,b]of BONES){if(P[a].v<.5||P[b].v<.5)continue;ctx.beginPath();ctx.moveTo(X(P[a]),Y(P[a]));ctx.lineTo(X(P[b]),Y(P[b]));ctx.stroke()}
+ if(P[0].v>.5){ctx.beginPath();ctx.arc(X(P[0]),Y(P[0]),FW/45,0,7);ctx.stroke()}ctx.restore()}
+let onMark=false;
+function drawOverlay(){ov.clearRect(0,0,FW,FH);const a=FW/FH;
+ if(S.safe&&a<.9){ov.fillStyle='rgba(255,255,255,.10)';ov.fillRect(0,0,FW,FH*.08);ov.fillRect(0,FH*.80,FW,FH*.20);ov.fillRect(FW*.84,FH*.38,FW*.16,FH*.42)}
+ ov.strokeStyle='rgba(255,255,255,.35)';ov.lineWidth=1.5;
+ if(S.grid){ov.beginPath();for(const t of[1/3,2/3]){ov.moveTo(FW*t,0);ov.lineTo(FW*t,FH);ov.moveTo(0,FH*t);ov.lineTo(FW,FH*t)}ov.stroke()}
+ if(S.center){ov.beginPath();ov.moveTo(FW/2-30,FH/2);ov.lineTo(FW/2+30,FH/2);ov.moveTo(FW/2,FH/2-30);ov.lineTo(FW/2,FH/2+30);ov.stroke()}
+ ov.save();ov.strokeStyle='#4cc9f0';ov.lineWidth=3;ov.setLineDash([16,10]);for(const g of S.guides){ov.beginPath();ov.moveTo(0,g*FH);ov.lineTo(FW,g*FH);ov.stroke()}ov.restore();
+ if(S.skel&&hasRef&&S.pose){skel(ov,refPose,S.lineColor,true);skel(ov,camPose,onMark?'#34d27b':'#ffb340',false)}}
+function drawRefPanel(){if($('refScreen').hidden||!hasRef||!ref.videoWidth)return;const W=ref.videoWidth,H=ref.videoHeight;
+ rx.save();if(S.mirror)rx.setTransform(-1,0,0,1,FW,0);rx.drawImage(ref,rc.ox*W,rc.oy*H,rc.sx*W,rc.sy*H,0,0,FW,FH);rx.restore();
+ if(S.skel&&S.pose)skel(rx,refPose,S.lineColor,true)}
+
+/* ---------- match + light ---------- */
+function stats(P){if(!P)return null;const ok=i=>P[i]&&P[i].v>.5;if(!ok(11)||!ok(12))return null;const p=i=>({x:P[i].x*FW,y:P[i].y*FH});
+ const L=p(11),R=p(12),c={x:(L.x+R.x)/2,y:(L.y+R.y)/2},sw=Math.hypot(L.x-R.x,L.y-R.y);
+ let torso=null;if(ok(23)&&ok(24)){const h={x:(P[23].x+P[24].x)/2*FW,y:(P[23].y+P[24].y)/2*FH};torso=Math.hypot(h.x-c.x,h.y-c.y)}
+ const tilt=Math.atan2(L.y-R.y,L.x-R.x)*180/Math.PI;const nose=ok(0)?p(0):null;return{c,sw,torso,tilt,nose}}
+const li=(cls,icon,txt)=>{const e=document.createElement('li');if(cls)e.className=cls;const i=document.createElement('i');i.textContent=icon;e.appendChild(i);e.appendChild(document.createTextNode(txt));return e};
+function setVerdict(score,title,sub,color){const r=$('ring');r.style.setProperty('--p',score==null?0:score);r.style.setProperty('--c',color||'#555');$('scoreN').textContent=score==null?'–':score;$('verdict').textContent=title;$('verdictSub').textContent=sub}
+function updateMatch(){const H=$('hints');H.innerHTML='';onMark=false;
+ if(!camStream)return setVerdict(null,'Waiting','Start the camera');
+ if(!hasRef)return setVerdict(null,'No reference','Upload a reference video to get alignment hints');
+ if(!S.pose)return setVerdict(null,'Pose match off','Turn on Pose match in the Reference panel');
+ if(aiErr)return setVerdict(null,'AI unavailable',aiErr);
+ if(aiLoading()&&!(AI.poseCam&&AI.poseRef))return setVerdict(null,'Loading…','Getting the pose model ready');
+ const A=stats(camPose),B=stats(refPose);
+ if(!B)return setVerdict(null,'No body in reference','Scrub to a frame where shoulders are visible');
+ if(!A)return setVerdict(null,'Step into frame','The app needs to see your shoulders');
+ const useT=A.torso&&B.torso,sz=useT?A.torso/B.torso:A.sw/B.sw;
+ const dx=(A.c.x-B.c.x)/FW,dy=(A.c.y-B.c.y)/FH;
+ let tl=A.tilt-B.tilt;tl=((tl+540)%360)-180;
+ const turn=useT?(A.sw/A.torso)/(B.sw/B.torso):1;
+ const hd=A.nose&&B.nose?{x:(A.nose.x-A.c.x)/A.sw-(B.nose.x-B.c.x)/B.sw,y:(A.nose.y-A.c.y)/A.sw-(B.nose.y-B.c.y)/B.sw}:null;
+ const e={x:Math.abs(dx)/.03,y:Math.abs(dy)/.03,s:Math.abs(Math.log(sz))/.05,t:Math.abs(tl)/4,u:Math.abs(Math.log(turn))/.12,h:hd?Math.hypot(hd.x,hd.y)/.15:0};
+ const p=e.x*e.x+e.y*e.y+e.s*e.s+.5*(e.t*e.t+e.u*e.u+e.h*e.h);const score=Math.round(100*Math.exp(-p/16));
+ onMark=Object.values(e).every(v=>v<1);
+ const items=[];
+ if(e.x>=1){const need=-dx,scr=S.mirror?-need:need;items.push(['',scr>0?'→':'←','Move '+(scr>0?'right':'left')+' on screen ('+Math.round(Math.abs(dx)*100)+'% of frame)'])}
+ if(e.s>=1)items.push(['',sz>1?'↙':'↗',sz>1?'Step back – you’re '+Math.round((sz-1)*100)+'% bigger':'Step closer – you’re '+Math.round((1-sz)*100)+'% smaller']);
+ if(e.y>=1)items.push(['',dy>0?'↑':'↓',dy>0?'You sit too low in frame – tilt the phone down a touch or lower it':'You sit too high in frame – tilt the phone up a touch or raise it']);
+ if(e.u>=1)items.push(['','⟳',turn<1?'Turn your body more toward the camera':'Turn your body slightly away – the reference is more side‑on']);
+ if(e.t>=1)items.push(['','∠','Level your shoulders ('+Math.abs(tl).toFixed(0)+'° off)']);
+ if(hd&&e.h>=1)items.push(['','◎',Math.abs(hd.y)>Math.abs(hd.x)?(hd.y>0?'Lift your chin slightly':'Lower your chin slightly'):'Turn or tilt your head to match']);
+ if(!items.length)items.push(['ok','✓','Position, size and angle all match']);
+ items.forEach(i=>H.appendChild(li(...i)));
+ setVerdict(score,onMark?'On your mark':'Adjust',onMark?'Good to record':items.length+' thing'+(items.length>1?'s':'')+' to fix',onMark?'var(--go)':score>60?'var(--warn)':'var(--rec)')}
+const lc=document.createElement('canvas');lc.width=lc.height=8;const lx=lc.getContext('2d',{willReadFrequently:true});
+function avgPx(d){let r=0,g=0,b=0,n=d.length/4;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2]}r/=n;g/=n;b/=n;return{Y:.299*r+.587*g+.114*b,warm:(r-b)/255}}
+function face(video,c,P){const A=stats(P);if(!A||!A.nose||!video.videoWidth)return null;const h=A.sw*.32;
+ const p1=f2s((A.nose.x-h)/FW,(A.nose.y-h)/FH,c),p2=f2s((A.nose.x+h)/FW,(A.nose.y+h)/FH,c),W=video.videoWidth,Hh=video.videoHeight;
+ const x0=Math.max(0,Math.min(p1[0],p2[0])*W),y0=Math.max(0,Math.min(p1[1],p2[1])*Hh),x1=Math.min(W,Math.max(p1[0],p2[0])*W),y1=Math.min(Hh,Math.max(p1[1],p2[1])*Hh);
+ if(x1-x0<4||y1-y0<4)return null;lx.drawImage(video,x0,y0,x1-x0,y1-y0,0,0,8,8);return avgPx(lx.getImageData(0,0,8,8).data)}
+function updateLight(){const L=$('light');L.innerHTML='';const me=face(cam,cc,camPose);
+ if(!me){L.appendChild(li('ok','·',hasRef&&S.pose?'Step into frame to check your light':'Needs a reference video and Pose match on'));return}
+ const out=[];const rf=hasRef?face(ref,rc,refPose):null;
+ if(rf){const dY=(me.Y-rf.Y)/Math.max(1,rf.Y),dW=me.warm-rf.warm;
+  if(dY<-.15)out.push(['','☀','Your face is '+Math.round(-dY*100)+'% darker than the reference – add light or move toward the window']);
+  else if(dY>.15)out.push(['','☀','Your face is '+Math.round(dY*100)+'% brighter than the reference – soften or move the light back']);
+  if(dW>.06)out.push(['','◐','Your light is warmer (more orange) than the reference']);else if(dW<-.06)out.push(['','◐','Your light is cooler (more blue) than the reference'])}
+ if(bgAvg&&S.bgMode!=='off'){const d=me.warm-bgAvg.warm;if(d>.08)out.push(['','◐','You’re warmer than the background – cool your light or pick a warmer room']);else if(d<-.08)out.push(['','◐','You’re cooler than the background – warm your light or pick a cooler room'])}
+ if(!out.length)out.push(['ok','✓',rf?'Brightness and colour match the reference':'Light looks consistent']);out.forEach(i=>L.appendChild(li(...i)))}
+
+/* ---------- recording ---------- */
+let rec=null,chunks=[],recStart=0,takes=[],counting=false;const recC=document.createElement('canvas'),recX=recC.getContext('2d');
+function recSize(){const k=Math.min(1,1920/Math.max(cc.sx*cc.rw,cc.sy*cc.rh));return[Math.round(cc.sx*cc.rw*k/2)*2,Math.round(cc.sy*cc.rh*k/2)*2,k]}
+function drawRec(){const[W,H,k]=[recC.width,recC.height,recC.width/(cc.sx*cc.rw)];const vw=cam.videoWidth,vh=cam.videoHeight;
+ recX.setTransform(1,0,0,1,0,0);recX.scale(k,k);recX.translate(-cc.ox*cc.rw,-cc.oy*cc.rh);
+ if(cc.r===1){recX.translate(cc.rw,0);recX.rotate(Math.PI/2)}else if(cc.r===2){recX.translate(cc.rw,cc.rh);recX.rotate(Math.PI)}else if(cc.r===3){recX.translate(0,cc.rh);recX.rotate(-Math.PI/2)}
+ recX.drawImage(cam,0,0,vw,vh)}
+function mime(){for(const m of['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'])if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m))return m;return''}
+async function toggleRec(){if(rec){rec.stop();return}if(counting||!camStream)return;
+ const n=+S.countdown||0;if(n){counting=true;const c=$('count');c.style.display='flex';for(let i=n;i>0;i--){c.textContent=i;await new Promise(r=>setTimeout(r,1000))}c.style.display='none';counting=false}
+ let vt;if(S.recWhat==='framed'){const[W,H]=recSize();recC.width=W;recC.height=H;drawRec();vt=recC.captureStream(30).getVideoTracks()[0]}else vt=camStream.getVideoTracks()[0];
+ const st=new MediaStream([vt]);if(micStream)micStream.getAudioTracks().forEach(t=>st.addTrack(t));
+ const m=mime();try{rec=new MediaRecorder(st,m?{mimeType:m,videoBitsPerSecond:16e6}:{videoBitsPerSecond:16e6})}catch(e){rec=new MediaRecorder(st)}
+ chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+ rec.onstop=()=>{const type=rec.mimeType||m||'video/webm',blob=new Blob(chunks,{type});const dur=(performance.now()-recStart)/1000;rec=null;addTake(blob,type,dur);$('recBtn').classList.remove('on');$('recBtn').textContent='Record';$('recTime').hidden=true;$('recRing').style.display='none'};
+ rec.start(1000);recStart=performance.now();
+ if(S.playOnRec&&hasRef){ref.currentTime=0;refDirty=true;ref.play().catch(()=>{})}
+ $('recBtn').classList.add('on');$('recBtn').textContent='Stop';$('recTime').hidden=false;$('recRing').style.display='block'}
+function addTake(blob,type,dur){const n=takes.length+1,ext=type.includes('mp4')?'mp4':'webm',name='take-'+String(n).padStart(2,'0')+'.'+ext;takes.unshift({blob,url:URL.createObjectURL(blob),name,dur,size:blob.size});renderTakes()}
+function renderTakes(){const T=$('takes');T.innerHTML='';if(!takes.length){const p=document.createElement('p');p.className='note';p.textContent='Your recorded takes show up here.';T.appendChild(p);return}
+ takes.forEach((t,i)=>{const d=document.createElement('div');d.className='take';const v=document.createElement('video');v.src=t.url;v.controls=true;v.preload='metadata';v.playsInline=true;
+  const meta=document.createElement('div');meta.className='meta';const a1=document.createElement('span');a1.textContent=t.name;const a2=document.createElement('span');a2.textContent=fmt(t.dur)+' · '+(t.size/1048576).toFixed(1)+' MB';meta.append(a1,a2);
+  const acts=document.createElement('div');acts.className='acts';const dl=document.createElement('a');dl.className='btn';dl.href=t.url;dl.download=t.name;dl.textContent='Save';
+  const ur=document.createElement('button');ur.className='btn';ur.textContent='Use as reference';ur.onclick=()=>setRef(t.blob,t.name);
+  const del=document.createElement('button');del.className='btn';del.textContent='Delete';del.onclick=()=>{URL.revokeObjectURL(t.url);takes.splice(i,1);renderTakes()};
+  acts.append(dl,ur,del);d.append(v,meta,acts);T.appendChild(d)})}
+$('recBtn').onclick=toggleRec;
+
+/* ---------- saved setups (IndexedDB) ---------- */
+let dbP=null;
+function idb(){if(!dbP)dbP=new Promise((res,rej)=>{try{const r=indexedDB.open('onmark',1);r.onupgradeneeded=()=>r.result.createObjectStore('setups',{keyPath:'name'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return dbP}
+async function dbDo(mode,fn){const d=await idb();return new Promise((res,rej)=>{const tx=d.transaction('setups',mode),q=fn(tx.objectStore('setups'));tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>rej(tx.error)})}
+async function renderSetups(){const box=$('setups');box.innerHTML='';let all=[];try{all=await dbDo('readonly',s=>s.getAll())}catch(e){box.textContent='Saving isn’t available in this browser.';return}
+ if(!all.length){const p=document.createElement('p');p.className='note';p.textContent='No saved setups yet.';box.appendChild(p)}
+ all.forEach(s=>{const r=document.createElement('div');r.className='setup';const n=document.createElement('span');n.textContent=s.name;
+  const l=document.createElement('button');l.className='btn';l.textContent='Load';l.onclick=()=>loadSetup(s);
+  const d=document.createElement('button');d.className='btn';d.textContent='Delete';d.onclick=async()=>{await dbDo('readwrite',st=>st.delete(s.name));renderSetups()};r.append(n,l,d);box.appendChild(r)})}
+$('saveSetup').onclick=async()=>{const name=$('setupName').value.trim()||('Setup '+new Date().toLocaleDateString());const st={...S};delete st.camId;delete st.micId;
+ const b=bgs[bgSel];try{await dbDo('readwrite',s=>s.put({name,settings:st,ref:refBlob,refName:refNameS,bg:b?b.blob:null,bgName:b?b.name:''}));$('setupName').value='';renderSetups()}catch(e){alertNote('Couldn’t save: '+e.message)}};
+async function loadSetup(s){Object.assign(S,s.settings);save();sync();sizeFrame();if(s.ref)setRef(s.ref,s.refName);if(s.bg)await addBg(s.bg,s.bgName);else selBg(-1)}
+function alertNote(t){$('outInfo').textContent=t}
+renderSetups();
+
+/* ---------- controls binding ---------- */
+function set(k,v){if(typeof DEF[k]==='number')v=+v;S[k]=v;save();sync();changed(k)}
+function changed(k){if(['aspect','cw','ch'].includes(k)){sizeFrame()}if(k==='refMode'){fit();refDirty=true}
+ if(k==='camId'&&camStream){triedAuto=true;startCam()}if(k==='micId'&&camStream)startMic();if(k==='refAudio')ref.muted=!S.refAudio;if(k==='speed')ref.playbackRate=+S.speed||1;
+ if(k==='bgMode'&&S.bgMode==='ai'){AIF.segCam=false;aiErr=''}if(k==='pose'&&S.pose){AIF.poseCam=AIF.poseRef=false;aiErr='';refDirty=true}if(k==='refMode'&&S.refMode==='outline'){AIF.segRef=false;aiErr=''}}
+function sync(){document.querySelectorAll('[data-seg]').forEach(g=>g.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v)===String(S[g.dataset.seg]))));
+ document.querySelectorAll('input[data-k],select[data-k]').forEach(el=>{const v=S[el.dataset.k];if(el.type==='checkbox')el.checked=!!v;else if(document.activeElement!==el)el.value=v});
+ document.querySelectorAll('[data-show]').forEach(el=>{const[k,v]=el.dataset.show.split(':');el.hidden=String(S[k])!==v})}
+document.querySelectorAll('[data-seg]').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(b)set(g.dataset.seg,b.dataset.v)}));
+document.querySelectorAll('input[data-k],select[data-k]').forEach(el=>el.addEventListener(el.type==='checkbox'||el.tagName==='SELECT'?'change':'input',()=>set(el.dataset.k,el.type==='checkbox'?el.checked:el.value)));
+$('camSel').onchange=e=>set('camId',e.target.value);$('micSel').onchange=e=>set('micId',e.target.value);
+$('startBtn').onclick=startCam;
+$('addGuide').onclick=()=>{S.guides=[...S.guides,.5];save()};$('clrGuide').onclick=()=>{S.guides=[];save()};
+let picking=false,drag=-1;
+$('pickBtn').onclick=()=>{picking=true;$('pickBtn').textContent='Click the green…'};
+const evPos=e=>{const r=ovC.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,r.height]};
+ovC.addEventListener('pointerdown',e=>{const[x,y,h]=evPos(e);
+ if(picking){picking=false;$('pickBtn').textContent='Pick from video';if(!cam.videoWidth)return;const[sx,sy]=f2s(S.mirror?1-x:x,y,cc);lx.drawImage(cam,Math.max(0,sx*cam.videoWidth-3),Math.max(0,sy*cam.videoHeight-3),6,6,0,0,8,8);const d=lx.getImageData(0,0,8,8).data;let r=0,g=0,b=0;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2]}set('keyColor',toHex(r/64,g/64,b/64));return}
+ let best=-1,bd=14/h;S.guides.forEach((g,i)=>{const dd=Math.abs(g-y);if(dd<bd){bd=dd;best=i}});if(best>=0){drag=best;ovC.setPointerCapture(e.pointerId)}});
+ovC.addEventListener('pointermove',e=>{const[,y,h]=evPos(e);if(drag>=0){S.guides[drag]=Math.min(1,Math.max(0,y));return}ovC.style.cursor=picking?'crosshair':S.guides.some(g=>Math.abs(g-y)<14/h)?'ns-resize':'default'});
+ovC.addEventListener('pointerup',()=>{if(drag>=0){drag=-1;save()}});
+ovC.addEventListener('dblclick',e=>{const[,y,h]=evPos(e);const i=S.guides.findIndex(g=>Math.abs(g-y)<14/h);if(i>=0){S.guides.splice(i,1);save()}});
+addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='range'&&e.target.type!=='checkbox')return;
+ if(e.code==='Space'){e.preventDefault();if(camStream)toggleRec()}else if(e.key==='m'||e.key==='M')set('mirror',!S.mirror);
+ else if(e.key==='o'||e.key==='O'){const o=['off','side','ghost','outline','wipe'];set('refMode',o[(o.indexOf(S.refMode)+1)%o.length])}});
+
+/* ---------- main loop ---------- */
+let lastSlow=0,lastLight=0;
+function loop(now){requestAnimationFrame(loop);
+ const camOk=cam.readyState>=2&&cam.videoWidth>0,refOk=hasRef&&ref.readyState>=2&&ref.videoWidth>0,a=aspect();
+ if(camOk){up(0,TX.cam,cam);cc=cover(cam.videoWidth,cam.videoHeight,(S.rot/90|0)%4,a)}
+ if(refOk){up(3,TX.ref,ref);rc=cover(ref.videoWidth,ref.videoHeight,0,a)}
+ const bgI=bgs[bgSel];if(bgI)bc=cover(bgI.img.naturalWidth,bgI.img.naturalHeight,0,a);
+ try{runAI(camOk,refOk)}catch(e){console.warn(e)}
+ const bm=S.bgMode==='green'?1:S.bgMode==='ai'&&camMaskOk?2:0,rm=REFM[S.refMode]||0,k=hex2(S.keyColor);
+ const kt=k[1]>k[0]*1.15&&k[1]>k[2]*1.15?1:k[2]>k[0]*1.15&&k[2]>k[1]*1.15?2:0;
+ gl.uniform1i(U.rCam,cc.r);gl.uniform4f(U.cCam,cc.ox,cc.oy,cc.sx,cc.sy);gl.uniform1i(U.rRef,0);gl.uniform4f(U.cRef,rc.ox,rc.oy,rc.sx,rc.sy);gl.uniform4f(U.cBg,bc.ox,bc.oy,bc.sx,bc.sy);
+ gl.uniform1i(U.bgMode,camOk?bm:0);gl.uniform1i(U.refMode,rm);gl.uniform1i(U.hasBg,bgI?1:0);gl.uniform1i(U.hasRef,refOk&&rm>=2?1:0);gl.uniform1i(U.hasRefMask,refMaskOk?1:0);
+ gl.uniform1i(U.matte,S.matte?1:0);gl.uniform1i(U.aiInv,S.aiFlip?1:0);gl.uniform1i(U.mir,S.mirror?1:0);gl.uniform1i(U.keyType,kt);
+ gl.uniform3fv(U.keyRgb,k);gl.uniform3fv(U.lineCol,hex2(S.lineColor));gl.uniform3fv(U.bgCol,hex2(S.bgColor));
+ gl.uniform1f(U.tol,S.tol);gl.uniform1f(U.soft,S.soft);gl.uniform1f(U.spill,S.spill);const s=S.aiSoft/2;gl.uniform1f(U.aiLo,.5-s);gl.uniform1f(U.aiHi,.5+s);
+ gl.uniform1f(U.refOp,S.refOp);gl.uniform1f(U.wipe,S.wipe);gl.uniform2f(U.px,1/FW,1/FH);
+ gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+ drawOverlay();drawRefPanel();meter();
+ if(rec&&S.recWhat==='framed'&&camOk)drawRec();
+ if(rec)$('recTime').textContent='● '+fmt((now-recStart)/1000);
+ if(now-lastSlow>120){lastSlow=now;updateMatch();
+  if(hasRef&&ref.duration){$('refScrub').value=ref.currentTime/ref.duration*1000;$('refT').textContent=fmt(ref.currentTime)+' / '+fmt(ref.duration);$('refPlay').textContent=ref.paused?'▶':'❚❚'}
+  if(camOk){const[W,H]=recSize();$('outInfo').textContent=S.recWhat==='framed'?'Records '+W+'×'+H+' ('+(mime().includes('mp4')?'MP4':'WebM')+'). Turn the phone so the long side matches your format for the sharpest result.':'Records the full camera frame: '+cam.videoWidth+'×'+cam.videoHeight+'.'}}
+ if(now-lastLight>300){lastLight=now;try{updateLight()}catch(e){}}}
+sync();sizeFrame();requestAnimationFrame(loop);
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+ const had=!!navigator.serviceWorker.controller;
+ navigator.serviceWorker.register('sw.js').then(r=>{setInterval(()=>r.update().catch(()=>{}),30*60*1000)}).catch(()=>{});
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)$('updBtn').hidden=false});
+ $('updBtn').onclick=()=>{if(rec)return;location.reload()};
+}
+}
+</script>
+</body>
+</html>
