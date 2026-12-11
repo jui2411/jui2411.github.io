@@ -38,7 +38,7 @@ button,input,select{font:inherit;color:inherit}
 .rec:disabled{opacity:.35;cursor:default}
 </style>
 <header class="top">
-  <div class="brand">OnMark<span>UGC framing monitor · v<b id="ver" style="font-weight:500">1.0.0</b></span></div>
+  <div class="brand">OnMark<span>UGC framing monitor · v<b id="ver" style="font-weight:500">1.0.1</b></span></div>
   <button class="btn" id="updBtn" hidden style="border-color:var(--go);color:var(--go)">Update ready – reload</button>
   <div class="caminfo" id="camInfo">Camera off</div>
   <span class="rectime" id="recTime" hidden>● 00:00</span>
@@ -239,7 +239,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
   </div>
   <div class="takes">
     <div class="h3">Takes</div>
-    <div id="takes"><p class="note">Your recorded takes show up here. They stay until you close the page, so save the good ones.</p></div>
+    <div id="takes"><p class="note">Your recorded takes show up here. They stay until you close the app, so save the good ones.</p></div>
   </div>
   <p class="keys">Space record · M mirror · O cycle reference view</p>
 </aside>
@@ -489,7 +489,7 @@ function updateLight(){const L=$('light');L.innerHTML='';const me=face(cam,cc,ca
  if(!out.length)out.push(['ok','✓',rf?'Brightness and colour match the reference':'Light looks consistent']);out.forEach(i=>L.appendChild(li(...i)))}
 
 /* ---------- recording ---------- */
-let rec=null,chunks=[],recStart=0,takes=[],counting=false;const recC=document.createElement('canvas'),recX=recC.getContext('2d');
+let takeN=0,rec=null,chunks=[],recStart=0,takes=[],counting=false;const recC=document.createElement('canvas'),recX=recC.getContext('2d');
 function recSize(){const k=Math.min(1,1920/Math.max(cc.sx*cc.rw,cc.sy*cc.rh));return[Math.round(cc.sx*cc.rw*k/2)*2,Math.round(cc.sy*cc.rh*k/2)*2,k]}
 function drawRec(){const[W,H,k]=[recC.width,recC.height,recC.width/(cc.sx*cc.rw)];const vw=cam.videoWidth,vh=cam.videoHeight;
  recX.setTransform(1,0,0,1,0,0);recX.scale(k,k);recX.translate(-cc.ox*cc.rw,-cc.oy*cc.rh);
@@ -506,7 +506,7 @@ async function toggleRec(){if(rec){rec.stop();return}if(counting||!camStream)ret
  rec.start(1000);recStart=performance.now();
  if(S.playOnRec&&hasRef){ref.currentTime=0;refDirty=true;ref.play().catch(()=>{})}
  $('recBtn').classList.add('on');$('recBtn').textContent='Stop';$('recTime').hidden=false;$('recRing').style.display='block'}
-function addTake(blob,type,dur){const n=takes.length+1,ext=type.includes('mp4')?'mp4':'webm',name='take-'+String(n).padStart(2,'0')+'.'+ext;takes.unshift({blob,url:URL.createObjectURL(blob),name,dur,size:blob.size});renderTakes()}
+function addTake(blob,type,dur){const n=++takeN,ext=type.includes('mp4')?'mp4':'webm',d=new Date(),p2=x=>String(x).padStart(2,'0'),name='OnMark '+d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+' '+p2(d.getHours())+p2(d.getMinutes())+' take-'+p2(n)+'.'+ext;takes.unshift({blob,url:URL.createObjectURL(blob),name,dur,size:blob.size});renderTakes()}
 function renderTakes(){const T=$('takes');T.innerHTML='';if(!takes.length){const p=document.createElement('p');p.className='note';p.textContent='Your recorded takes show up here.';T.appendChild(p);return}
  takes.forEach((t,i)=>{const d=document.createElement('div');d.className='take';const v=document.createElement('video');v.src=t.url;v.controls=true;v.preload='metadata';v.playsInline=true;
   const meta=document.createElement('div');meta.className='meta';const a1=document.createElement('span');a1.textContent=t.name;const a2=document.createElement('span');a2.textContent=fmt(t.dur)+' · '+(t.size/1048576).toFixed(1)+' MB';meta.append(a1,a2);

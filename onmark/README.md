@@ -9,3 +9,4 @@ UGC framing monitor. Live at https://jui2411.github.io/onmark/
 
 ## Changelog
 - 1.0.0 – First release: reference overlays (side by side, ghost, outline, wipe), pose match and light check, green screen and AI background preview, framing presets and guides, clean takes, saved setups, installable app.
+- 1.0.1 – Takes are named with date and time (e.g. "OnMark 2026-12-11 1432 take-01.mp4"). Desktop app (OnMark.app) released; it loads this page, so web updates reach it automatically.
