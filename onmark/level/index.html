@@ -11,8 +11,8 @@
 <link rel="icon" href="../icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* Phone-side spirit level for OnMark: big tilt and level numbers, a bubble, saved angles per setup. */
-:root{color-scheme:dark;--bg:#0e0f11;--pan:#16181c;--pan2:#1d2025;--line:#2a2e35;--ink:#eceef1;--mut:#9ba1aa;--go:#34d27b;--warn:#ffb340;--rec:#ff3b30}
+/* Phone-side spirit level for OnMark: tilt and level numbers, a bubble, live camera with a reference photo overlay, saved setups. */
+:root{color-scheme:dark;--bg:#0e0f11;--pan:#16181c;--pan2:#1d2025;--line:#2a2e35;--ink:#eceef1;--mut:#9ba1aa;--go:#34d27b;--warn:#ffb340;--refc:#ff3b6b}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Hanken Grotesk",system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
 body{padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));transition:background .25s}
@@ -26,12 +26,67 @@ header b{font-size:18px}header span{color:var(--mut);font-size:13px}
 .start p{color:var(--mut);margin:0}
 .go{min-height:52px;width:100%;border:0;border-radius:12px;background:var(--ink);color:#111;font-weight:700;font-size:17px;cursor:pointer}
 .err{color:var(--warn);font-size:14px}
-.status{font-size:22px;font-weight:700;text-align:center;padding:10px;border-radius:12px;background:var(--pan);margin-bottom:12px}
+.status{font-size:20px;font-weight:700;text-align:center;padding:10px;border-radius:12px;background:var(--pan);margin-bottom:12px}
 .status.ok{background:var(--go);color:#062814}
+</style>
+</head>
+<body>
+<header><b>OnMark Level</b><span id="tolLbl"></span></header>
+
+<section class="start" id="start">
+  <h1>Set your phone to the same angle every shoot</h1>
+  <p>Mount the iPhone where it will film, then start. Match the angle and your reference photo, then lock the phone and connect it to your Mac as usual.</p>
+  <button class="go" id="startBtn">Start level</button>
+  <div class="err" id="err"></div>
+</section>
+
+<main id="main" hidden>
+  <div class="status" id="status">No target – showing live angle</div>
+
+<style>
+.camwrap{display:flex;justify-content:center;margin-bottom:10px}
+.cam{position:relative;--ar:.75;aspect-ratio:var(--ar);height:min(56vh,calc((100vw - 32px)/var(--ar)));border-radius:12px;overflow:hidden;background:#000;box-shadow:0 0 0 1px var(--line)}
+.cam video,.cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam img{pointer-events:none}
+.wl{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 6px #000;pointer-events:none}
+.chips{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:6px;justify-content:center;pointer-events:none}
+.chips span{background:#000b;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.chips .ok{color:var(--go)}.chips .off{color:var(--warn)}
+.ctag{position:absolute;left:8px;top:8px;font-size:11px;font-weight:600;padding:2px 7px;border-radius:4px;background:#000a;color:var(--refc)}
+.tools{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.tools>*{flex:1 1 auto}
+.seg{display:flex;gap:4px}
+.seg button{flex:1;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--pan2);font-size:14px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:#111;border-color:var(--ink);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--ink);min-height:32px}
+.file{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center}
+.file input{position:absolute;inset:0;opacity:0}
+</style>
+  <div class="camwrap" id="camWrap" hidden>
+    <div class="cam" id="cam">
+      <video id="vid" playsinline muted autoplay></video>
+      <img id="ov" alt="" hidden>
+      <div class="wl" id="wl" hidden></div>
+      <div class="ctag" id="ctag" hidden>Reference</div>
+      <div class="chips"><span id="cT">–</span><span id="cR">–</span></div>
+    </div>
+  </div>
+  <div class="tools">
+    <button class="btn" id="camBtn">Show camera</button>
+    <button class="btn" id="snapBtn" hidden>Snap reference photo</button>
+    <label class="btn file">Choose photo<input type="file" id="photoIn" accept="image/*"></label>
+  </div>
+  <div id="ovCtl" hidden>
+    <div class="seg" id="ovMode"><button data-v="ghost">Ghost</button><button data-v="wipe">Wipe</button><button data-v="off">Hide photo</button></div>
+    <input type="range" id="ovAmt" min="0" max="1" step="0.01" aria-label="Photo strength or wipe position">
+  </div>
+  <p class="note" id="photoNote"></p>
+
+<style>
 .readout{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .box{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
 .box .k{color:var(--mut);font-size:13px}
-.box .v{font-size:clamp(34px,11vw,52px);font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
+.box .v{font-size:clamp(30px,10vw,52px);font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
 .box .d{font-size:14px;color:var(--mut);min-height:1.4em}
 .box.ok{border-color:var(--go)}.box.ok .d{color:var(--go)}
 .box.off .d{color:var(--warn)}
@@ -41,61 +96,61 @@ header b{font-size:18px}header span{color:var(--mut);font-size:13px}
 .ring{position:absolute;left:50%;top:50%;width:16%;aspect-ratio:1;border-radius:50%;border:2px dashed var(--mut);transform:translate(-50%,-50%)}
 .dot{position:absolute;left:50%;top:50%;width:13%;aspect-ratio:1;border-radius:50%;background:var(--warn);box-shadow:0 0 18px #ffb34088;transform:translate(-50%,-50%);transition:background .2s}
 .dot.ok{background:var(--go);box-shadow:0 0 18px #34d27b88}
-.orient{text-align:center;color:var(--mut);font-size:13px}
+.orient{text-align:center;color:var(--mut);font-size:13px;margin-top:6px}
 h2{font-size:17px;margin:20px 0 8px}
 .row{display:flex;gap:8px;align-items:center;margin:8px 0}
 input[type=text],select{flex:1;min-height:46px;background:var(--pan2);border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px}
-.btn{min-height:46px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--pan2);cursor:pointer;font-weight:600;white-space:nowrap}
+.btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--pan2);cursor:pointer;font-weight:600;white-space:nowrap;font-size:15px}
 .btn.pri{background:var(--ink);color:#111;border-color:var(--ink)}
-.list .it{display:flex;gap:8px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--pan);margin:6px 0;border:1px solid transparent}
+.chk{display:flex;gap:8px;align-items:center;color:var(--mut);font-size:14px}
+.chk input{width:18px;height:18px;accent-color:var(--go)}
+.list .it{display:flex;gap:8px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--pan);margin:6px 0;border:1px solid transparent}
 .list .it.sel{border-color:var(--go)}
-.list .it span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.list .it small{color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
-.list .it button{min-height:40px}
+.list .th{width:40px;height:52px;border-radius:6px;background:var(--pan2) center/cover;flex:none;display:grid;place-items:center;font-size:10px;color:var(--mut);text-align:center}
+.list .nm{flex:1;overflow:hidden}
+.list .nm span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list .nm small{color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.list .it button{min-height:40px;padding:0 10px}
 .note{color:var(--mut);font-size:13.5px}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #7fb4ff;outline-offset:2px}
 </style>
-</head>
-<body>
-<header><b>OnMark Level</b><span id="tolLbl"></span></header>
-
-<section class="start" id="start">
-  <h1>Set your phone to the same angle every shoot</h1>
-  <p>Mount the iPhone where it will film, then start. Once both numbers turn green, lock the phone and connect it to your Mac as usual.</p>
-  <button class="go" id="startBtn">Start level</button>
-  <div class="err" id="err"></div>
-</section>
-
-<main id="main" hidden>
-  <div class="status" id="status">No target – showing live angle</div>
   <div class="readout">
     <div class="box" id="bT"><div class="k">Tilt (camera)</div><div class="v" id="vT">–</div><div class="d" id="dT"></div></div>
     <div class="box" id="bR"><div class="k">Level (sideways)</div><div class="v" id="vR">–</div><div class="d" id="dR"></div></div>
   </div>
-  <div class="bub" aria-hidden="true"><div class="ring"></div><div class="dot" id="dot"></div></div>
+  <div class="bub" id="bub" aria-hidden="true"><div class="ring"></div><div class="dot" id="dot"></div></div>
   <div class="orient" id="orient">Portrait</div>
 
-  <h2>Saved angles</h2>
+  <h2>Saved setups</h2>
   <div class="list" id="list"></div>
   <div class="row"><input type="text" id="name" placeholder="Setup name, e.g. Kitchen"><button class="btn pri" id="saveBtn">Save angle</button></div>
+  <label class="chk" id="withPhotoRow" hidden><input type="checkbox" id="withPhoto" checked>Also snap a reference photo from the camera</label>
   <p class="note">Saving averages one second of readings, so hold still. Use the same names as your setups in OnMark on the Mac.</p>
 
   <h2>Match tolerance</h2>
   <div class="row"><select id="tol"><option value="0.25">Strict ±0.25°</option><option value="0.5">Normal ±0.5°</option><option value="1">Relaxed ±1°</option></select></div>
-  <p class="note">Tilt is where the back camera points: negative means pointing down. Level is the sideways lean. Readings come from this phone’s own sensor, so always use the same phone for a setup.</p>
+  <p class="note">Tilt is where the back camera points: negative means pointing down. Level is the sideways lean. Readings come from this phone’s own sensor, so always use the same phone for a setup. Turn the camera off here before connecting to your Mac.</p>
 </main>
 
 <script>
 {
 const $=id=>document.getElementById(id);
-let list=[],sel=null,tol=.5;
-try{list=JSON.parse(localStorage.getItem('onmark.level.list')||'[]');sel=localStorage.getItem('onmark.level.sel');tol=+(localStorage.getItem('onmark.level.tol')||.5)}catch(e){}
-const store=()=>{try{localStorage.setItem('onmark.level.list',JSON.stringify(list));localStorage.setItem('onmark.level.sel',sel||'');localStorage.setItem('onmark.level.tol',tol)}catch(e){}};
-$('tol').value=String(tol);$('tol').onchange=e=>{tol=+e.target.value;store();paint()};
+let list=[],sel=null,tol=.5,ovMode='ghost',ovAmt=.5;
+try{list=JSON.parse(localStorage.getItem('onmark.level.list')||'[]');sel=localStorage.getItem('onmark.level.sel')||null;tol=+(localStorage.getItem('onmark.level.tol')||.5);ovMode=localStorage.getItem('onmark.level.ovMode')||'ghost';ovAmt=+(localStorage.getItem('onmark.level.ovAmt')||.5)}catch(e){}
+const store=()=>{try{localStorage.setItem('onmark.level.list',JSON.stringify(list));localStorage.setItem('onmark.level.sel',sel||'');localStorage.setItem('onmark.level.tol',tol);localStorage.setItem('onmark.level.ovMode',ovMode);localStorage.setItem('onmark.level.ovAmt',ovAmt)}catch(e){}};
+$('tol').value=String(tol);$('tol').onchange=e=>{tol=+e.target.value;store()};
 
-// Smoothed gravity vector in device coordinates.
-let g=null,tilt=0,roll=0,base=0,samples=null;
-const R=Math.PI/180;
+/* ---------- photo storage (IndexedDB on this phone) ---------- */
+let dbP=null;
+function idb(){if(!dbP)dbP=new Promise((res,rej)=>{try{const r=indexedDB.open('onmark-level',1);r.onupgradeneeded=()=>r.result.createObjectStore('photos');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return dbP}
+async function pdo(mode,fn){const d=await idb();return new Promise((res,rej)=>{const tx=d.transaction('photos',mode),q=fn(tx.objectStore('photos'));tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>rej(tx.error)})}
+const urls={};let tempUrl='';
+async function photoUrl(name){if(urls[name])return urls[name];try{const b=await pdo('readonly',s=>s.get(name));if(b){urls[name]=URL.createObjectURL(b);return urls[name]}}catch(e){}return''}
+async function putPhoto(name,blob){await pdo('readwrite',s=>s.put(blob,name));if(urls[name])URL.revokeObjectURL(urls[name]);urls[name]=URL.createObjectURL(blob);const x=list.find(y=>y.name===name);if(x){x.photo=true;store()}}
+async function delPhoto(name){try{await pdo('readwrite',s=>s.delete(name))}catch(e){}if(urls[name]){URL.revokeObjectURL(urls[name]);delete urls[name]}}
+
+/* ---------- sensor ---------- */
+let g=null,tilt=0,roll=0,base=0,samples=null;const R=Math.PI/180;
 function onOri(e){if(e.beta==null||e.gamma==null)return;const b=e.beta*R,c=e.gamma*R;
  const v=[Math.cos(b)*Math.sin(c),-Math.sin(b),-Math.cos(b)*Math.cos(c)];
  if(!g)g=v;else for(let i=0;i<3;i++)g[i]+=(v[i]-g[i])*.15;
@@ -103,42 +158,77 @@ function onOri(e){if(e.beta==null||e.gamma==null)return;const b=e.beta*R,c=e.gam
  tilt=-Math.atan2(g[2],Math.hypot(g[0],g[1]))/R;
  if(samples)samples.push([tilt,roll,base])}
 const fmt=v=>{const r=Math.round(v*10)/10;return(r>0?'+':r<0?'−':'')+Math.abs(r).toFixed(1)+'°'};
-function paint(){if(!g)return requestAnimationFrame(paint);
+
+/* ---------- camera + overlay ---------- */
+let stream=null;const vid=$('vid'),ov=$('ov');
+async function camOn(){try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1920}},audio:false})}
+ catch(e){$('photoNote').textContent='Camera access was refused. Allow it for this site in Safari (aA menu → Website Settings), then try again.';return}
+ vid.srcObject=stream;try{await vid.play()}catch(e){}
+ $('camWrap').hidden=false;$('snapBtn').hidden=false;$('withPhotoRow').hidden=false;$('camBtn').textContent='Turn camera off';$('bub').hidden=true;refreshOverlay()}
+function camOff(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null;$('camWrap').hidden=true;$('snapBtn').hidden=true;$('withPhotoRow').hidden=true;$('camBtn').textContent='Show camera';$('bub').hidden=false;refreshOverlay()}
+const setAr=()=>{if(vid.videoWidth)$('cam').style.setProperty('--ar',vid.videoWidth/vid.videoHeight)};
+vid.addEventListener('loadedmetadata',setAr);vid.addEventListener('resize',setAr);
+$('camBtn').onclick=()=>stream?camOff():camOn();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&stream)camOff()});
+function snap(){return new Promise(res=>{if(!stream||!vid.videoWidth)return res(null);const c=document.createElement('canvas');c.width=vid.videoWidth;c.height=vid.videoHeight;c.getContext('2d').drawImage(vid,0,0);c.toBlob(b=>res(b),'image/jpeg',.85)})}
+async function currentPhoto(){const t=list.find(x=>x.name===sel);if(t&&t.photo){const u=await photoUrl(t.name);if(u)return u}return tempUrl}
+async function refreshOverlay(){const u=await currentPhoto();const has=!!u;
+ $('ovCtl').hidden=!has||!stream;if(has&&ov.getAttribute('src')!==u)ov.src=u;
+ const show=has&&ovMode!=='off';ov.hidden=!show;$('ctag').hidden=!show;
+ ov.style.opacity=ovMode==='ghost'?ovAmt:1;ov.style.clipPath=ovMode==='wipe'?'inset(0 0 0 '+(ovAmt*100)+'%)':'none';
+ $('wl').hidden=!(show&&ovMode==='wipe');$('wl').style.left='calc('+(ovAmt*100)+'% - 1px)';
+ document.querySelectorAll('#ovMode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===ovMode));$('ovAmt').value=ovAmt;
+ const t=list.find(x=>x.name===sel);
+ $('photoNote').textContent=has?(t&&t.photo?'Reference photo: the one saved with “'+t.name+'”.'+(stream?'':' Tap Show camera to line up with it.'):'This photo isn’t saved to a setup yet. Tap Match on a setup first, or save a new setup, to keep it.'):(stream?'No reference photo yet. Snap one or choose one from Photos.':'')}
+$('ovMode').onclick=e=>{const b=e.target.closest('button');if(!b)return;ovMode=b.dataset.v;if(ovMode==='wipe'&&(ovAmt<.1||ovAmt>.9))ovAmt=.5;store();refreshOverlay()};
+$('ovAmt').oninput=e=>{ovAmt=+e.target.value;store();refreshOverlay()};
+async function setPhoto(blob){const t=list.find(x=>x.name===sel);
+ if(t){await putPhoto(t.name,blob);renderList()}else{if(tempUrl)URL.revokeObjectURL(tempUrl);tempUrl=URL.createObjectURL(blob)}
+ if(ovMode==='off')ovMode='ghost';store();refreshOverlay()}
+$('photoIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)await setPhoto(f)};
+$('snapBtn').onclick=async()=>{const b=await snap();if(b)await setPhoto(b)};
+
+/* ---------- display ---------- */
+function paint(){requestAnimationFrame(paint);if(!g)return;
  $('vT').textContent=fmt(tilt);$('vR').textContent=fmt(roll);
  $('orient').textContent=({0:'Portrait',90:'Landscape (top to the left)','-90':'Landscape (top to the right)',180:'Upside down','-180':'Upside down'})[base]||'';
  $('tolLbl').textContent='±'+tol+'°';
- const t=list.find(x=>x.name===sel);
- let okT=null,okR=null,dt=0,dr=0;
+ const t=list.find(x=>x.name===sel);let okT=null,okR=null,dt=0,dr=0;
  if(t){dt=tilt-t.tilt;dr=roll-t.roll;okT=Math.abs(dt)<=tol;okR=Math.abs(dr)<=tol;
   $('dT').textContent=okT?'✓ matches '+fmt(t.tilt):(dt>0?'Tilt down ':'Tilt up ')+Math.abs(dt).toFixed(1)+'°';
   $('dR').textContent=okR?'✓ matches '+fmt(t.roll):(dr>0?'Lean left ':'Lean right ')+Math.abs(dr).toFixed(1)+'°';
   if(t.base!==base){$('dT').textContent='Turn the phone to '+(t.base===0?'portrait':'landscape');okT=false}
  }else{$('dT').textContent=tilt<-.3?'pointing down':tilt>.3?'pointing up':'level';$('dR').textContent=Math.abs(roll)<.3?'level':roll>0?'leaning right':'leaning left'}
  $('bT').className='box'+(okT===true?' ok':okT===false?' off':'');$('bR').className='box'+(okR===true?' ok':okR===false?' off':'');
- const both=okT&&okR;document.body.classList.toggle('match',!!both);
+ const both=!!(okT&&okR);document.body.classList.toggle('match',both);
  const s=$('status');s.className='status'+(both?' ok':'');s.textContent=t?(both?'On angle – lock the phone and connect':'Matching “'+t.name+'”'):'No target – showing live angle';
- // bubble: offset from target (or from zero), 5° to the edge
+ const cT=$('cT'),cR=$('cR');cT.textContent='Tilt '+(t?(okT?'✓':(dt>0?'↓ ':'↑ ')+Math.abs(dt).toFixed(1)+'°'):fmt(tilt));cR.textContent='Level '+(t?(okR?'✓':(dr>0?'← ':'→ ')+Math.abs(dr).toFixed(1)+'°'):fmt(roll));
+ cT.className=okT===true?'ok':okT===false?'off':'';cR.className=okR===true?'ok':okR===false?'off':'';
  const ox=t?dr:roll,oy=t?dt:tilt,k=40/5,cl=v=>Math.max(-44,Math.min(44,v*k));
- const dot=$('dot');dot.style.left=(50+cl(-ox))+'%';dot.style.top=(50+cl(oy))+'%';dot.classList.toggle('ok',t?!!both:Math.abs(roll)<tol&&Math.abs(tilt)<tol);
- requestAnimationFrame(paint)}
-function renderList(){const L=$('list');L.innerHTML='';
- if(!list.length){const p=document.createElement('p');p.className='note';p.textContent='No saved angles yet. Set the phone up, name it and tap Save angle.';L.appendChild(p)}
- list.forEach(x=>{const d=document.createElement('div');d.className='it'+(x.name===sel?' sel':'');
-  const n=document.createElement('span');n.textContent=x.name;const m=document.createElement('small');m.textContent=fmt(x.tilt)+' · '+fmt(x.roll);
-  const u=document.createElement('button');u.className='btn';u.textContent=x.name===sel?'Clear':'Match';u.onclick=()=>{sel=x.name===sel?null:x.name;store();renderList()};
+ const dot=$('dot');dot.style.left=(50+cl(-ox))+'%';dot.style.top=(50+cl(oy))+'%';dot.classList.toggle('ok',t?both:Math.abs(roll)<tol&&Math.abs(tilt)<tol)}
+async function renderList(){const L=$('list');L.innerHTML='';
+ if(!list.length){const p=document.createElement('p');p.className='note';p.textContent='No saved setups yet. Set the phone up, name it and tap Save angle.';L.appendChild(p)}
+ for(const x of list){const d=document.createElement('div');d.className='it'+(x.name===sel?' sel':'');
+  const th=document.createElement('div');th.className='th';if(x.photo){const u=await photoUrl(x.name);if(u)th.style.backgroundImage='url("'+u+'")';else th.textContent='–'}else th.textContent='No photo';
+  const nm=document.createElement('div');nm.className='nm';const n=document.createElement('span');n.textContent=x.name;const m=document.createElement('small');m.textContent=fmt(x.tilt)+' · '+fmt(x.roll);nm.append(n,m);
+  const u=document.createElement('button');u.className='btn';u.textContent=x.name===sel?'Clear':'Match';u.onclick=()=>{sel=x.name===sel?null:x.name;store();renderList();refreshOverlay()};
   const del=document.createElement('button');del.className='btn';del.textContent='×';del.setAttribute('aria-label','Delete '+x.name);
-  del.onclick=()=>{if(del.dataset.c){list=list.filter(y=>y!==x);if(sel===x.name)sel=null;store();renderList()}else{del.dataset.c=1;del.textContent='Delete?';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='×'}},2500)}};
-  d.append(n,m,u,del);L.appendChild(d)})}
+  del.onclick=async()=>{if(del.dataset.c){list=list.filter(y=>y!==x);if(sel===x.name)sel=null;await delPhoto(x.name);store();renderList();refreshOverlay()}else{del.dataset.c=1;del.textContent='Delete?';setTimeout(()=>{if(del.isConnected){delete del.dataset.c;del.textContent='×'}},2500)}};
+  d.append(th,nm,u,del);L.appendChild(d)}}
 $('saveBtn').onclick=()=>{if(!g)return;const name=$('name').value.trim()||('Setup '+(list.length+1));const b=$('saveBtn');b.disabled=true;b.textContent='Hold still…';samples=[];
- setTimeout(()=>{const s=samples;samples=null;b.disabled=false;b.textContent='Save angle';if(!s.length)return;
-  const avg=i=>s.reduce((a,x)=>a+x[i],0)/s.length;const entry={name,tilt:+avg(0).toFixed(2),roll:+avg(1).toFixed(2),base:s[s.length-1][2]};
-  list=list.filter(x=>x.name!==name);list.push(entry);sel=name;$('name').value='';store();renderList()},1000)};
+ setTimeout(async()=>{const s=samples;samples=null;b.disabled=false;b.textContent='Save angle';if(!s.length)return;
+  const avg=i=>s.reduce((a,x)=>a+x[i],0)/s.length;const old=list.find(x=>x.name===name);
+  const entry={name,tilt:+avg(0).toFixed(2),roll:+avg(1).toFixed(2),base:s[s.length-1][2],photo:!!(old&&old.photo)};
+  list=list.filter(x=>x.name!==name);list.push(entry);sel=name;$('name').value='';store();
+  if(stream&&$('withPhoto').checked){const p=await snap();if(p)await putPhoto(name,p)}
+  else if(tempUrl&&!entry.photo){try{const blob=await (await fetch(tempUrl)).blob();await putPhoto(name,blob)}catch(e){}}
+  renderList();refreshOverlay()},1000)};
 let lock=null;async function wake(){try{lock=await navigator.wakeLock?.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&lock)wake()});
 $('startBtn').onclick=async()=>{$('err').textContent='';
  try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted')throw new Error('denied')}}
  catch(e){$('err').textContent='Motion access was refused. Close this tab, open the page again and tap Allow. If there’s no prompt: Settings → Apps → Safari → Advanced → turn on Motion & Orientation Access.';return}
- addEventListener('deviceorientation',onOri);wake();$('start').hidden=true;$('main').hidden=false;renderList();
+ addEventListener('deviceorientation',onOri);wake();$('start').hidden=true;$('main').hidden=false;renderList();refreshOverlay();
  setTimeout(()=>{if(!g)$('status').textContent='No motion data – open this page on your iPhone'},2500);requestAnimationFrame(paint)};
 }
 </script>
