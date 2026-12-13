@@ -47,7 +47,9 @@ header b{font-size:18px}header span{color:var(--mut);font-size:13px}
 .camwrap{display:flex;justify-content:center;margin-bottom:10px}
 .cam{position:relative;--ar:.75;aspect-ratio:var(--ar);height:min(56vh,calc((100vw - 32px)/var(--ar)));border-radius:12px;overflow:hidden;background:#000;box-shadow:0 0 0 1px var(--line)}
 .cam video,.cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.cam img{pointer-events:none}
+.ovbox{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.ovbox img{transform-origin:50% 50%}
+.cam.adj{touch-action:none}
 .wl{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 6px #000;pointer-events:none}
 .chips{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:6px;justify-content:center;pointer-events:none}
 .chips span{background:#000b;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -65,7 +67,7 @@ input[type=range]{width:100%;accent-color:var(--ink);min-height:32px}
   <div class="camwrap" id="camWrap" hidden>
     <div class="cam" id="cam">
       <video id="vid" playsinline muted autoplay></video>
-      <img id="ov" alt="" hidden>
+      <div class="ovbox" id="ovBox" hidden><img id="ov" alt=""></div>
       <div class="wl" id="wl" hidden></div>
       <div class="ctag" id="ctag" hidden>Reference</div>
       <div class="chips"><span id="cT">–</span><span id="cR">–</span></div>
@@ -79,6 +81,9 @@ input[type=range]{width:100%;accent-color:var(--ink);min-height:32px}
   <div id="ovCtl" hidden>
     <div class="seg" id="ovMode"><button data-v="ghost">Ghost</button><button data-v="wipe">Wipe</button><button data-v="off">Hide photo</button></div>
     <input type="range" id="ovAmt" min="0" max="1" step="0.01" aria-label="Photo strength or wipe position">
+    <div class="seg" id="fitMode"><button data-v="photo">Photo shape</button><button data-v="camera">Camera shape</button></div>
+    <div class="tools"><button class="btn" id="resetAdj">Reset size and position</button></div>
+    <p class="note" id="fitNote"></p>
   </div>
   <p class="note" id="photoNote"></p>
 
@@ -135,7 +140,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 <script>
 {
 const $=id=>document.getElementById(id);
-let list=[],sel=null,tol=.5,ovMode='ghost',ovAmt=.5;
+let list=[],sel=null,tol=.5,ovMode='ghost',ovAmt=.5,tempAdj={fit:'photo',s:1,x:0,y:0};
 try{list=JSON.parse(localStorage.getItem('onmark.level.list')||'[]');sel=localStorage.getItem('onmark.level.sel')||null;tol=+(localStorage.getItem('onmark.level.tol')||.5);ovMode=localStorage.getItem('onmark.level.ovMode')||'ghost';ovAmt=+(localStorage.getItem('onmark.level.ovAmt')||.5)}catch(e){}
 const store=()=>{try{localStorage.setItem('onmark.level.list',JSON.stringify(list));localStorage.setItem('onmark.level.sel',sel||'');localStorage.setItem('onmark.level.tol',tol);localStorage.setItem('onmark.level.ovMode',ovMode);localStorage.setItem('onmark.level.ovAmt',ovAmt)}catch(e){}};
 $('tol').value=String(tol);$('tol').onchange=e=>{tol=+e.target.value;store()};
@@ -166,23 +171,45 @@ async function camOn(){try{stream=await navigator.mediaDevices.getUserMedia({vid
  vid.srcObject=stream;try{await vid.play()}catch(e){}
  $('camWrap').hidden=false;$('snapBtn').hidden=false;$('withPhotoRow').hidden=false;$('camBtn').textContent='Turn camera off';$('bub').hidden=true;refreshOverlay()}
 function camOff(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;vid.srcObject=null;$('camWrap').hidden=true;$('snapBtn').hidden=true;$('withPhotoRow').hidden=true;$('camBtn').textContent='Show camera';$('bub').hidden=false;refreshOverlay()}
-const setAr=()=>{if(vid.videoWidth)$('cam').style.setProperty('--ar',vid.videoWidth/vid.videoHeight)};
+const DEFADJ={fit:'photo',s:1,x:0,y:0};
+function curAdj(){const t=list.find(x=>x.name===sel);if(t&&t.photo){if(!t.adj)t.adj={...DEFADJ};return t.adj}return tempAdj}
+let hasPhoto=false;
+function setAr(){const a=curAdj();let ar=vid.videoWidth?vid.videoWidth/vid.videoHeight:.75;
+ if(hasPhoto&&a.fit==='photo'&&ov.naturalWidth)ar=ov.naturalWidth/ov.naturalHeight;$('cam').style.setProperty('--ar',ar)}
+ov.addEventListener('load',()=>{setAr();refreshOverlay()});
+function applyAdj(){const a=curAdj();ov.style.objectFit=a.fit==='photo'?'cover':'contain';ov.style.transform='translate('+a.x+'%,'+a.y+'%) scale('+a.s+')';
+ const g=(x,y)=>{const d=x/y,c=[[9,16],[3,4],[4,5],[1,1],[2,3],[16,9],[4,3],[3,2]].find(r=>Math.abs(r[0]/r[1]-d)<.02);return c?c[0]+':'+c[1]:d.toFixed(2)+':1'};
+ $('fitNote').textContent=(ov.naturalWidth?'Photo '+ov.naturalWidth+'×'+ov.naturalHeight+' ('+g(ov.naturalWidth,ov.naturalHeight)+'). ':'')+(a.fit==='photo'?'View is cropped to the photo’s shape, like a final crop. ':'Whole photo shown inside the camera view. ')+'Drag to move it, pinch to resize.';
+ document.querySelectorAll('#fitMode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===a.fit));setAr()}
+$('fitMode').onclick=e=>{const b=e.target.closest('button');if(!b)return;curAdj().fit=b.dataset.v;store();applyAdj()};
+$('resetAdj').onclick=()=>{const a=curAdj();a.s=1;a.x=0;a.y=0;store();applyAdj()};
+// drag and pinch on the camera view move and resize the photo
+const pts=new Map();let g0=null;
+$('cam').addEventListener('pointerdown',e=>{if(!hasPhoto||ovMode==='off')return;$('cam').setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});g0=null});
+$('cam').addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const r=$('cam').getBoundingClientRect(),a=curAdj(),prev=pts.get(e.pointerId);
+ if(pts.size===1){a.x+=(e.clientX-prev.x)/r.width*100;a.y+=(e.clientY-prev.y)/r.height*100}
+ pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pts.size===2){const[p1,p2]=[...pts.values()],d=Math.hypot(p1.x-p2.x,p1.y-p2.y);if(g0){a.s=Math.min(5,Math.max(.2,a.s*d/g0))}g0=d}
+ applyAdj()});
+const up=e=>{if(pts.delete(e.pointerId)){g0=null;store()}};
+$('cam').addEventListener('pointerup',up);$('cam').addEventListener('pointercancel',up);
+$('cam').addEventListener('wheel',e=>{if(!hasPhoto)return;e.preventDefault();const a=curAdj();a.s=Math.min(5,Math.max(.2,a.s*Math.exp(-e.deltaY/400)));applyAdj();store()},{passive:false});
 vid.addEventListener('loadedmetadata',setAr);vid.addEventListener('resize',setAr);
 $('camBtn').onclick=()=>stream?camOff():camOn();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&stream)camOff()});
 function snap(){return new Promise(res=>{if(!stream||!vid.videoWidth)return res(null);const c=document.createElement('canvas');c.width=vid.videoWidth;c.height=vid.videoHeight;c.getContext('2d').drawImage(vid,0,0);c.toBlob(b=>res(b),'image/jpeg',.85)})}
 async function currentPhoto(){const t=list.find(x=>x.name===sel);if(t&&t.photo){const u=await photoUrl(t.name);if(u)return u}return tempUrl}
-async function refreshOverlay(){const u=await currentPhoto();const has=!!u;
+async function refreshOverlay(){const u=await currentPhoto();const has=!!u;hasPhoto=has;
  $('ovCtl').hidden=!has||!stream;if(has&&ov.getAttribute('src')!==u)ov.src=u;
- const show=has&&ovMode!=='off';ov.hidden=!show;$('ctag').hidden=!show;
- ov.style.opacity=ovMode==='ghost'?ovAmt:1;ov.style.clipPath=ovMode==='wipe'?'inset(0 0 0 '+(ovAmt*100)+'%)':'none';
+ const show=has&&ovMode!=='off';$('ovBox').hidden=!show;$('ctag').hidden=!show;$('cam').classList.toggle('adj',show);
+ $('ovBox').style.opacity=ovMode==='ghost'?ovAmt:1;$('ovBox').style.clipPath=ovMode==='wipe'?'inset(0 0 0 '+(ovAmt*100)+'%)':'none';applyAdj();
  $('wl').hidden=!(show&&ovMode==='wipe');$('wl').style.left='calc('+(ovAmt*100)+'% - 1px)';
  document.querySelectorAll('#ovMode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===ovMode));$('ovAmt').value=ovAmt;
  const t=list.find(x=>x.name===sel);
  $('photoNote').textContent=has?(t&&t.photo?'Reference photo: the one saved with “'+t.name+'”.'+(stream?'':' Tap Show camera to line up with it.'):'This photo isn’t saved to a setup yet. Tap Match on a setup first, or save a new setup, to keep it.'):(stream?'No reference photo yet. Snap one or choose one from Photos.':'')}
 $('ovMode').onclick=e=>{const b=e.target.closest('button');if(!b)return;ovMode=b.dataset.v;if(ovMode==='wipe'&&(ovAmt<.1||ovAmt>.9))ovAmt=.5;store();refreshOverlay()};
 $('ovAmt').oninput=e=>{ovAmt=+e.target.value;store();refreshOverlay()};
-async function setPhoto(blob){const t=list.find(x=>x.name===sel);
+async function setPhoto(blob){const t=list.find(x=>x.name===sel);if(t)t.adj={...DEFADJ};else tempAdj={...DEFADJ};
  if(t){await putPhoto(t.name,blob);renderList()}else{if(tempUrl)URL.revokeObjectURL(tempUrl);tempUrl=URL.createObjectURL(blob)}
  if(ovMode==='off')ovMode='ghost';store();refreshOverlay()}
 $('photoIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)await setPhoto(f)};
@@ -218,7 +245,7 @@ async function renderList(){const L=$('list');L.innerHTML='';
 $('saveBtn').onclick=()=>{if(!g)return;const name=$('name').value.trim()||('Setup '+(list.length+1));const b=$('saveBtn');b.disabled=true;b.textContent='Hold still…';samples=[];
  setTimeout(async()=>{const s=samples;samples=null;b.disabled=false;b.textContent='Save angle';if(!s.length)return;
   const avg=i=>s.reduce((a,x)=>a+x[i],0)/s.length;const old=list.find(x=>x.name===name);
-  const entry={name,tilt:+avg(0).toFixed(2),roll:+avg(1).toFixed(2),base:s[s.length-1][2],photo:!!(old&&old.photo)};
+  const entry={name,tilt:+avg(0).toFixed(2),roll:+avg(1).toFixed(2),base:s[s.length-1][2],photo:!!(old&&old.photo),adj:old&&old.adj?old.adj:{...tempAdj}};
   list=list.filter(x=>x.name!==name);list.push(entry);sel=name;$('name').value='';store();
   if(stream&&$('withPhoto').checked){const p=await snap();if(p)await putPhoto(name,p)}
   else if(tempUrl&&!entry.photo){try{const blob=await (await fetch(tempUrl)).blob();await putPhoto(name,blob)}catch(e){}}
