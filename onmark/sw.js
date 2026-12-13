@@ -1,8 +1,8 @@
 // OnMark service worker. Bump VERSION on every release.
-const VERSION = '1.0.1';
+const VERSION = '1.1.0';
 const SHELL = 'onmark-shell-' + VERSION;
 const RUNTIME = 'onmark-runtime';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './level/'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

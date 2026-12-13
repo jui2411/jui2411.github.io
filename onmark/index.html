@@ -38,7 +38,7 @@ button,input,select{font:inherit;color:inherit}
 .rec:disabled{opacity:.35;cursor:default}
 </style>
 <header class="top">
-  <div class="brand">OnMark<span>UGC framing monitor · v<b id="ver" style="font-weight:500">1.0.1</b></span></div>
+  <div class="brand">OnMark<span>UGC framing monitor · v<b id="ver" style="font-weight:500">1.1.0</b></span></div>
   <button class="btn" id="updBtn" hidden style="border-color:var(--go);color:var(--go)">Update ready – reload</button>
   <div class="caminfo" id="camInfo">Camera off</div>
   <span class="rectime" id="recTime" hidden>● 00:00</span>
@@ -90,6 +90,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
     <div class="lbl">Rotate image</div>
     <div class="seg" data-seg="rot"><button data-v="0">0°</button><button data-v="90">90°</button><button data-v="180">180°</button><button data-v="270">270°</button></div>
     <label class="chk"><input type="checkbox" data-k="mirror">Mirror the preview (M)</label>
+    <button class="btn full" id="lvlBtn" style="margin-top:6px">Phone level: match your camera angle</button>
     <p class="note">iPhone not listed? Unlock it, keep it near the Mac, same Apple ID, Wi‑Fi and Bluetooth on. If the picture is sideways, use Rotate.</p>
   </details>
 
@@ -245,6 +246,20 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 </aside>
 </main>
 
+<style>
+.modal{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;padding:20px;z-index:50}
+.modal .card{text-align:center;max-width:380px}
+.qr{background:#fff;color:#333;font-size:14px;padding:14px;border-radius:12px;display:inline-block;margin:6px 0 12px;min-width:220px;min-height:220px}
+.qr img,.qr canvas{display:block;margin:auto}
+.url{font-size:13px;color:var(--mut);word-break:break-all;margin-bottom:14px}
+</style>
+<div class="modal" id="lvlModal" hidden><div class="card">
+  <h1 style="font-size:24px">Phone level</h1>
+  <p class="note" style="margin:0 0 10px">Scan with your iPhone camera. Set the phone to your saved angle, then lock it and connect it here as usual.</p>
+  <div class="qr" id="qr"></div>
+  <div class="url">jui2411.github.io/onmark/level</div>
+  <button class="go" id="lvlClose">Done</button>
+</div></div>
 <video id="cam" playsinline muted autoplay style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video>
 <video id="ref" playsinline muted loop preload="auto" style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"></video>
 
@@ -543,6 +558,12 @@ document.querySelectorAll('[data-seg]').forEach(g=>g.addEventListener('click',e=
 document.querySelectorAll('input[data-k],select[data-k]').forEach(el=>el.addEventListener(el.type==='checkbox'||el.tagName==='SELECT'?'change':'input',()=>set(el.dataset.k,el.type==='checkbox'?el.checked:el.value)));
 $('camSel').onchange=e=>set('camId',e.target.value);$('micSel').onchange=e=>set('micId',e.target.value);
 $('startBtn').onclick=startCam;
+const LVL='https://jui2411.github.io/onmark/level/';
+$('lvlBtn').onclick=()=>{$('lvlModal').hidden=false;const q=$('qr');if(q.dataset.done)return;
+ const draw=()=>{try{q.innerHTML='';new QRCode(q,{text:LVL,width:220,height:220,correctLevel:QRCode.CorrectLevel.M});q.dataset.done=1}catch(e){q.textContent='Open the link below on your iPhone.'}};
+ if(window.QRCode)return draw();const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';sc.onload=draw;sc.onerror=()=>{q.textContent='Offline: type the link below into Safari on your iPhone.'};document.head.appendChild(sc)};
+$('lvlClose').onclick=()=>{$('lvlModal').hidden=true};
+$('lvlModal').onclick=e=>{if(e.target.id==='lvlModal')$('lvlModal').hidden=true};
 $('addGuide').onclick=()=>{S.guides=[...S.guides,.5];save()};$('clrGuide').onclick=()=>{S.guides=[];save()};
 let picking=false,drag=-1;
 $('pickBtn').onclick=()=>{picking=true;$('pickBtn').textContent='Click the green…'};
