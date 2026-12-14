@@ -14,3 +14,4 @@ UGC framing monitor. Live at https://jui2411.github.io/onmark/
 - 1.2.0 – Phone level: live camera view with a reference photo overlay (ghost or wipe). Each saved setup can keep a reference photo, snapped from the camera or chosen from Photos.
 - 1.2.1 – Phone level: reference photos of any size or shape are shown whole (Photo shape / Camera shape), and can be dragged and pinched to line up. Size and position are saved with each setup.
 - 1.3.0 – Director: clip library with a simple editor (upload videos, mark In/Out, save named clips), a shot list, and a looping clip beside the live view with Completed / Skip / Back (Enter, →, ←). Take names include the current clip.
+- 1.4.0 – Director is always shown beside the live view and keeps looping (restarts itself if anything pauses it). Clips are also saved as video files in a folder (needs desktop app 1.1.0: 'OnMark Clips' next to OnMark.app by default, changeable).

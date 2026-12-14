@@ -38,7 +38,7 @@ button,input,select{font:inherit;color:inherit}
 .rec:disabled{opacity:.35;cursor:default}
 </style>
 <header class="top">
-  <div class="brand">OnMark<span>UGC framing monitor · v<b id="ver" style="font-weight:500">1.3.0</b></span></div>
+  <div class="brand">OnMark<span>UGC framing monitor · v<b id="ver" style="font-weight:500">1.4.0</b></span></div>
   <button class="btn" id="updBtn" hidden style="border-color:var(--go);color:var(--go)">Update ready – reload</button>
   <div class="caminfo" id="camInfo">Camera off</div>
   <span class="rectime" id="recTime" hidden>● 00:00</span>
@@ -112,8 +112,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
   <details open>
     <summary>Director</summary>
     <button class="btn full" id="libBtn">Clip library and editor</button>
-    <label class="chk"><input type="checkbox" id="dirOn">Show director beside the live view</label>
-    <label class="chk"><input type="checkbox" id="dirSound">Play clip sound (use headphones)</label>
+        <label class="chk"><input type="checkbox" id="dirSound">Play clip sound (use headphones)</label>
     <div class="lbl">Shot list <span id="shotCount"></span></div>
     <div id="shots"></div>
     <div class="row"><button class="btn" id="shotReset">Reset progress</button><button class="btn" id="shotClear">Clear list</button></div>
@@ -197,7 +196,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
       <video id="dirVid" muted playsinline preload="auto"></video>
       <div class="tag dir" id="dirTag">Director</div>
       <div class="dbar"><button class="ib" id="dPrev" title="Back (←)">◀</button><button class="dbtn" id="dSkip" title="Skip (→)">Skip</button><button class="dbtn ok" id="dDone" title="Completed (Enter)">✓ Completed</button></div>
-      <div class="dend" id="dEnd" hidden>All shots done<button class="btn" id="dRestart">Start over</button></div>
+      <div class="dend" id="dEnd" hidden><span>All shots done</span><button class="btn" id="dRestart">Start over</button></div>
+      <div class="dempty" id="dEmpty" hidden><span>No shots yet</span><button class="btn" id="dOpenLib">Open clip library</button></div>
     </div>
     <div class="screen" id="refScreen" hidden><canvas id="refC"></canvas><div class="tag ref">Reference</div></div>
     <div class="screen" id="liveScreen"><canvas id="gl"></canvas><canvas id="ov"></canvas><div class="tag">Live</div><div class="recring" id="recRing"></div><div class="count" id="count"></div></div>
@@ -638,7 +638,9 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
 .dbtn{flex:1;min-height:40px;border-radius:8px;border:0;background:#000c;color:#fff;font-weight:600;cursor:pointer;font-size:13px}
 .dbtn.ok{background:var(--go);color:#062814}
 .dbar .ib{background:#000c;border:0;color:#fff}
-.dend{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:#08090aee;font-weight:700;font-size:20px;text-align:center;padding:16px}
+.dend{position:absolute;left:8px;right:8px;top:34px;display:flex;gap:8px;align-items:center;justify-content:space-between;background:#0d2417e6;border:1px solid var(--go);border-radius:8px;padding:6px 6px 6px 10px;font-weight:700;font-size:13px}
+.dend .btn{min-height:30px}
+.dempty{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;color:var(--mut);text-align:center;padding:16px}
 .shot{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;background:var(--pan2);margin:4px 0;border:1px solid transparent}
 .shot.cur{border-color:#7fd1ff}
 .shot .st{width:18px;text-align:center;flex:none}
@@ -647,6 +649,10 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
 .shot button{min-width:28px;min-height:28px;border-radius:6px;border:1px solid var(--line);background:var(--pan);cursor:pointer;font-size:12px;padding:0 6px}
 .lib{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column}
 .libhead{display:flex;align-items:center;gap:14px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--pan)}
+.libfold{display:flex;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--pan2);font-size:13px;color:var(--mut);flex-wrap:wrap}
+.libfold span{flex:1;min-width:200px;overflow-wrap:anywhere}
+.libfold .btn{min-height:30px}
+.clip .fs{color:var(--go)}.clip .fs.no{color:var(--mut)}
 .libhead b{font-size:18px}.libhead .note{flex:1;margin:0}
 .libbody{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr) 300px}
 .lcol,.ccol{overflow:auto;padding:12px 14px;background:var(--pan)}
@@ -674,6 +680,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
 </style>
 <div class="lib" id="lib" hidden>
   <div class="libhead"><b>Clip library</b><p class="note">Upload a video, mark In and Out, and save it as a clip. Clips are stored on this Mac.</p><button class="btn" id="libClose">Done</button></div>
+  <div class="libfold" id="libFold"><span id="foldTxt">Checking clips folder…</span><button class="btn" id="foldOpen" hidden>Show in Finder</button><button class="btn" id="foldChange" hidden>Change folder…</button><button class="btn" id="foldAll" hidden>Save all clips to folder</button></div>
   <div class="libbody">
     <section class="lcol">
       <div class="h3" style="margin-top:0">Videos</div>
@@ -716,9 +723,36 @@ function meta(blob){return new Promise(res=>{const v=document.createElement('vid
 function thumbAt(url,t){return new Promise(res=>{const v=document.createElement('video');v.muted=true;v.preload='auto';v.src=url;
  v.onloadeddata=()=>{v.currentTime=Math.max(0,t+.05)};v.onseeked=()=>{const c=document.createElement('canvas'),w=160,h=Math.round(160*v.videoHeight/v.videoWidth)||284;c.width=w;c.height=h;c.getContext('2d').drawImage(v,0,0,w,h);res(c.toDataURL('image/jpeg',.7))};v.onerror=()=>res('')})}
 
+/* ---------- saving clips as files (desktop app) ---------- */
+const DK=window.onmarkDesktop||null;let foldPath='',exporting=0;
+function safeName(n){return(n||'Clip').replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim().slice(0,60)||'Clip'}
+function recMime(){for(const m of['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'])if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m))return m;return''}
+function renderToBlob(c){return new Promise((res,rej)=>{const v=document.createElement('video');v.src=srcUrl(c.srcId);v.preload='auto';v.playsInline=true;v.volume=0;
+ v.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';document.body.appendChild(v);
+ const done=(e,b)=>{try{v.pause();v.remove()}catch(_){}e?rej(e):res(b)};
+ v.onerror=()=>done(new Error('Couldn’t read the source video'));
+ v.onloadeddata=()=>{v.onloadeddata=null;v.currentTime=c.inT};
+ v.onseeked=()=>{v.onseeked=null;let st;try{st=v.captureStream?v.captureStream():v.mozCaptureStream()}catch(e){return done(e)}
+  const m=recMime(),chunks=[];let r;try{r=new MediaRecorder(st,m?{mimeType:m,videoBitsPerSecond:12e6}:{videoBitsPerSecond:12e6})}catch(e){return done(e)}
+  r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};r.onstop=()=>done(null,new Blob(chunks,{type:r.mimeType||m||'video/webm'}));
+  const tick=()=>{if(r.state!=='recording')return;if(v.currentTime>=c.outT-.01||v.ended){r.stop();return}requestAnimationFrame(tick)};
+  r.start(250);v.play().then(()=>requestAnimationFrame(tick)).catch(done)}})}
+async function exportClip(c){if(!DK)return;exporting++;foldStatus();
+ try{const b=await renderToBlob(c);const ext=(b.type||'').includes('mp4')?'mp4':'webm';
+  const out=await DK.saveClip(safeName(c.name),await b.arrayBuffer(),ext,c.file||'');if(out){c.file=out;await dbDo('clips','readwrite',st=>st.put(c))}}
+ catch(e){alertLib('Couldn’t save “'+c.name+'” to the folder: '+(e.message||e))}
+ exporting--;foldStatus();renderClips()}
+async function foldStatus(){if(!DK){$('foldTxt').textContent='Clips are kept inside OnMark. To also save them as video files in a folder, install the latest OnMark desktop app.';return}
+ try{foldPath=await DK.clipsFolder()}catch(e){}
+ $('foldTxt').textContent=(exporting?'Saving '+exporting+' clip'+(exporting>1?'s':'')+'… ':'')+'Clips are saved as video files in: '+(foldPath||'…');
+ for(const id of['foldOpen','foldChange','foldAll'])$(id).hidden=false}
+$('foldOpen').onclick=()=>DK&&DK.openClipsFolder();
+$('foldChange').onclick=async()=>{if(!DK)return;const p=await DK.chooseClipsFolder();if(p){foldPath=p;for(const c of clips)c.file='';foldStatus();renderClips()}};
+$('foldAll').onclick=async()=>{if(!DK)return;for(const c of clips)await exportClip(c)};
+
 /* ---------- editor ---------- */
 const ed=$('edVid');let edSrc=null,inT=null,outT=null,loopClip=false,editing=null;
-function openLib(){$('lib').hidden=false;renderSrc();renderClips();if(!edSrc&&sources.length)loadSrc(sources[sources.length-1].id)}
+function openLib(){$('lib').hidden=false;foldStatus();renderSrc();renderClips();if(!edSrc&&sources.length)loadSrc(sources[sources.length-1].id)}
 function closeLib(){$('lib').hidden=true;ed.pause()}
 $('libClose').onclick=closeLib;
 function loadSrc(id,keep){const s=sources.find(x=>x.id===id);if(!s)return;edSrc=id;ed.src=srcUrl(id);$('edEmpty').hidden=true;if(!keep){inT=null;outT=null;editing=null;$('clipName').value='';$('saveClip').textContent='Save clip';$('saveNew').hidden=true}loopClip=false;renderSrc();updEd()}
@@ -729,7 +763,7 @@ function renderSrc(){const L=$('srcList');L.innerHTML='';if(!sources.length){con
  sources.slice().reverse().forEach(s=>{const d=document.createElement('div');d.className='src'+(s.id===edSrc?' sel':'');const n=document.createElement('span');n.textContent=s.name;n.title=s.name;n.onclick=()=>loadSrc(s.id);
   const m=document.createElement('small');m.textContent=tfmt(s.dur).replace(/\.\d$/,'');const x=document.createElement('button');x.textContent='×';x.title='Delete video and its clips';
   x.onclick=async()=>{if(!x.dataset.c){x.dataset.c=1;x.textContent='Delete?';setTimeout(()=>{if(x.isConnected){delete x.dataset.c;x.textContent='×'}},2500);return}
-   const gone=clips.filter(c=>c.srcId===s.id).map(c=>c.id);for(const id of gone)await dbDo('clips','readwrite',st=>st.delete(id));await dbDo('sources','readwrite',st=>st.delete(s.id));
+   const gone=clips.filter(c=>c.srcId===s.id).map(c=>c.id);if(DK)clips.filter(c=>c.srcId===s.id&&c.file).forEach(c=>DK.trash(c.file).catch(()=>{}));for(const id of gone)await dbDo('clips','readwrite',st=>st.delete(id));await dbDo('sources','readwrite',st=>st.delete(s.id));
    clips=clips.filter(c=>c.srcId!==s.id);sources=sources.filter(y=>y!==s);if(srcUrls[s.id]){URL.revokeObjectURL(srcUrls[s.id]);delete srcUrls[s.id]}
    shots=shots.filter(sh=>!gone.includes(sh.clipId));saveShots();if(edSrc===s.id){edSrc=null;ed.removeAttribute('src');ed.load();$('edEmpty').hidden=false}renderSrc();renderClips();renderShots();loadCurrent()};
   d.append(n,m,x);L.appendChild(d)})}
@@ -751,17 +785,17 @@ async function saveClip(asNew){if(!edSrc||inT==null){alertLib('Set an In point f
  const a0=Math.min(inT,o),b0=Math.max(inT,o),name=$('clipName').value.trim()||('Clip '+(clips.length+1));const th=await thumbAt(srcUrl(edSrc),a0);
  let c=editing&&!asNew?clips.find(x=>x.id===editing):null;
  if(c)Object.assign(c,{name,srcId:edSrc,inT:a0,outT:b0,thumb:th,w:s.w,h:s.h});else{c={id:uid(),name,srcId:edSrc,inT:a0,outT:b0,thumb:th,w:s.w,h:s.h,added:Date.now()};clips.push(c)}
- await dbDo('clips','readwrite',st=>st.put(c));editing=null;$('saveClip').textContent='Save clip';$('saveNew').hidden=true;$('clipName').value='';inT=outT=null;updEd();renderClips();renderShots();if(cur()&&cur().clipId===c.id)loadCurrent()}
+ await dbDo('clips','readwrite',st=>st.put(c));exportClip(c);editing=null;$('saveClip').textContent='Save clip';$('saveNew').hidden=true;$('clipName').value='';inT=outT=null;updEd();renderClips();renderShots();if(cur()&&cur().clipId===c.id)loadCurrent()}
 $('saveClip').onclick=()=>saveClip(false);$('saveNew').onclick=()=>saveClip(true);
 function renderClips(){const L=$('clipList');L.innerHTML='';$('clipCount').textContent=clips.length?'('+clips.length+')':'';
  if(!clips.length){const p=document.createElement('p');p.className='note';p.textContent='No clips yet. Mark In and Out on a video and save.';L.appendChild(p);return}
  clips.slice().reverse().forEach(c=>{const d=document.createElement('div');d.className='clip'+(c.id===editing?' sel':'');const im=document.createElement('img');if(c.thumb)im.src=c.thumb;im.alt='';
-  const m=document.createElement('div');m.className='cm';const n=document.createElement('span');n.textContent=c.name;n.title=c.name;const sm=document.createElement('small');sm.textContent=(c.outT-c.inT).toFixed(1)+' s';
+  const m=document.createElement('div');m.className='cm';const n=document.createElement('span');n.textContent=c.name;n.title=c.name;const sm=document.createElement('small');sm.textContent=(c.outT-c.inT).toFixed(1)+' s';if(DK){const fs=document.createElement('small');fs.className='fs'+(c.file?'':' no');fs.textContent=c.file?' · saved to folder':' · not in folder yet';sm.appendChild(fs)}
   const a=document.createElement('div');a.className='ca';
   const add=document.createElement('button');add.textContent='+ Shot list';add.onclick=()=>{shots.push({clipId:c.id,st:'todo'});if(shots.length===1)idx=0;saveShots();renderShots();loadCurrent();add.textContent='Added ✓';setTimeout(()=>{if(add.isConnected)add.textContent='+ Shot list'},1200)};
   const e=document.createElement('button');e.textContent='Edit';e.onclick=()=>{loadSrc(c.srcId,true);inT=c.inT;outT=c.outT;editing=c.id;$('clipName').value=c.name;$('saveClip').textContent='Update clip';$('saveNew').hidden=false;ed.currentTime=c.inT;renderClips();updEd()};
   const x=document.createElement('button');x.textContent='×';x.title='Delete clip';x.onclick=async()=>{if(!x.dataset.c){x.dataset.c=1;x.textContent='Delete?';setTimeout(()=>{if(x.isConnected){delete x.dataset.c;x.textContent='×'}},2500);return}
-   await dbDo('clips','readwrite',st=>st.delete(c.id));clips=clips.filter(y=>y!==c);shots=shots.filter(sh=>sh.clipId!==c.id);saveShots();renderClips();renderShots();loadCurrent()};
+   if(DK&&c.file)DK.trash(c.file).catch(()=>{});await dbDo('clips','readwrite',st=>st.delete(c.id));clips=clips.filter(y=>y!==c);shots=shots.filter(sh=>sh.clipId!==c.id);saveShots();renderClips();renderShots();loadCurrent()};
   a.append(add,e,x);m.append(n,sm,a);d.append(im,m);L.appendChild(d)})}
 addEventListener('keydown',e=>{if($('lib').hidden)return;if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&e.target.type!=='range'&&e.target.type!=='file')return;
  const k=e.key.toLowerCase();if(e.code==='Space'){e.preventDefault();edToggle()}else if(k==='i')setIn();else if(k==='o')setOut();else if(k==='p')playClip();
@@ -775,13 +809,16 @@ const cur=()=>shots[idx];
 const clipOf=sh=>sh&&clips.find(c=>c.id===sh.clipId);
 const allDone=()=>shots.length>0&&shots.every(s=>s.st!=='todo');
 function loadCurrent(){const sh=cur(),c=clipOf(sh);const show=active();$('dirScreen').hidden=!show;
- $('dEnd').hidden=!(show&&allDone());
- if(!show||!c){dv.pause();curClip=null;window.OMfit&&OMfit();return}
+ $('dEnd').hidden=!(show&&allDone());$('dEmpty').hidden=!!c;$('dirVid').hidden=!c;$('dirScreen').querySelector('.dbar').hidden=!c;
+ if(!c){dv.pause();curClip=null;$('dirTag').textContent='Director';window.OMfit&&OMfit();return}
  const n=shots.indexOf(sh)+1;$('dirTag').textContent='Shot '+n+' / '+shots.length+' · '+c.name;
  if(curClip!==c||dv.dataset.src!==c.srcId){curClip=c;dv.dataset.src=c.srcId;dv.src=srcUrl(c.srcId);dv.onloadedmetadata=()=>{dv.currentTime=c.inT;dv.play().catch(()=>{})}}
  else if(dv.paused){dv.play().catch(()=>{})}
  dv.muted=!dirSound;window.OMfit&&OMfit()}
-function dirTick(){if(curClip&&!dv.paused&&(dv.currentTime>=curClip.outT-.02||dv.currentTime<curClip.inT-.3))dv.currentTime=curClip.inT;requestAnimationFrame(dirTick)}requestAnimationFrame(dirTick);
+let lastKick=0;function dirTick(now){requestAnimationFrame(dirTick);if(!curClip)return;
+ if(!dv.seeking&&(dv.currentTime>=curClip.outT-.02||dv.currentTime<curClip.inT-.3))dv.currentTime=curClip.inT;
+ if((dv.paused||dv.ended)&&dv.readyState>=2&&now-lastKick>500){lastKick=now;if(dv.ended)dv.currentTime=curClip.inT;dv.play().catch(()=>{})}}requestAnimationFrame(dirTick);
+dv.addEventListener('pause',()=>{if(curClip&&!$('lib').hidden===false)setTimeout(()=>{if(curClip&&dv.paused)dv.play().catch(()=>{})},50)});
 dv.addEventListener('ended',()=>{if(curClip){dv.currentTime=curClip.inT;dv.play().catch(()=>{})}});
 function nextTodo(from){for(let k=1;k<=shots.length;k++){const j=(from+k)%shots.length;if(shots[j].st==='todo')return j}return -1}
 function mark(st){const sh=cur();if(!sh||allDone())return;sh.st=st;const j=nextTodo(idx);if(j>=0)idx=j;saveShots();renderShots();loadCurrent()}
@@ -797,13 +834,13 @@ function renderShots(){const L=$('shots');L.innerHTML='';const done=shots.filter
   const dn=document.createElement('button');dn.textContent='↓';dn.title='Move down';dn.disabled=i===shots.length-1;dn.onclick=()=>{[shots[i+1],shots[i]]=[shots[i],shots[i+1]];if(idx===i)idx++;else if(idx===i+1)idx--;saveShots();renderShots();loadCurrent()};
   const x=document.createElement('button');x.textContent='×';x.title='Remove from shot list';x.onclick=()=>{shots.splice(i,1);if(idx>i||idx>=shots.length)idx=Math.max(0,idx-1);saveShots();renderShots();loadCurrent()};
   d.append(st,n,up,dn,x);L.appendChild(d)});
- $('dirOn').checked=dirOn;$('dirSound').checked=dirSound}
-$('dirOn').onchange=e=>{dirOn=e.target.checked;saveShots();loadCurrent()};
+ $('dirSound').checked=dirSound}
+$('dOpenLib').onclick=()=>openLib();
 $('dirSound').onchange=e=>{dirSound=e.target.checked;dv.muted=!dirSound;saveShots()};
 $('shotReset').onclick=()=>{shots.forEach(s=>s.st='todo');idx=0;saveShots();renderShots();loadCurrent()};
 $('shotClear').onclick=()=>{const b=$('shotClear');if(!b.dataset.c){b.dataset.c=1;b.textContent='Clear all?';setTimeout(()=>{delete b.dataset.c;b.textContent='Clear list'},2500);return}shots=[];idx=0;saveShots();renderShots();loadCurrent()};
 $('libBtn').onclick=openLib;
-function active(){return dirOn&&shots.some(s=>clipOf(s))}
+function active(){return true}
 window.OMdir={active,modal:()=>!$('lib').hidden,
  aspect:()=>{const c=curClip||clipOf(cur());return Math.min(1.8,Math.max(.4,c&&c.w&&c.h?c.w/c.h:9/16))},
  currentName:()=>{const c=clipOf(cur());return c&&!allDone()?c.name:''}};
