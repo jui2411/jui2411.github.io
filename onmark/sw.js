@@ -1,5 +1,5 @@
 // OnMark service worker. Bump VERSION on every release.
-const VERSION = '1.2.1';
+const VERSION = '1.3.0';
 const SHELL = 'onmark-shell-' + VERSION;
 const RUNTIME = 'onmark-runtime';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './level/'];

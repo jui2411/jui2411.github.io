@@ -13,3 +13,4 @@ UGC framing monitor. Live at https://jui2411.github.io/onmark/
 - 1.1.0 – Phone level: an iPhone page (/onmark/level) that uses the gyro to save and match the camera's tilt and sideways level per setup. The Mac app's Camera panel has a QR code to open it.
 - 1.2.0 – Phone level: live camera view with a reference photo overlay (ghost or wipe). Each saved setup can keep a reference photo, snapped from the camera or chosen from Photos.
 - 1.2.1 – Phone level: reference photos of any size or shape are shown whole (Photo shape / Camera shape), and can be dragged and pinched to line up. Size and position are saved with each setup.
+- 1.3.0 – Director: clip library with a simple editor (upload videos, mark In/Out, save named clips), a shot list, and a looping clip beside the live view with Completed / Skip / Back (Enter, →, ←). Take names include the current clip.
