@@ -16,3 +16,4 @@ UGC framing monitor. Live at https://jui2411.github.io/onmark/
 - 1.3.0 – Director: clip library with a simple editor (upload videos, mark In/Out, save named clips), a shot list, and a looping clip beside the live view with Completed / Skip / Back (Enter, →, ←). Take names include the current clip.
 - 1.4.0 – Director is always shown beside the live view and keeps looping (restarts itself if anything pauses it). Clips are also saved as video files in a folder (needs desktop app 1.1.0: 'OnMark Clips' next to OnMark.app by default, changeable).
 - 1.5.0 – Sound while filming: upload sounds, set a start point, play on record, optional loop and mix into the take; the sound segment is saved next to each take. Takes auto-save to a folder (desktop 1.2.0: 'OnMark Takes' next to the app). Trim button opens a take in the clip editor.
+- 1.5.1 – Reference can be a photo or screenshot (ghost, outline, wipe, side by side and pose match all work).
