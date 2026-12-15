@@ -38,7 +38,7 @@ button,input,select{font:inherit;color:inherit}
 .rec:disabled{opacity:.35;cursor:default}
 </style>
 <header class="top">
-  <div class="brand">OnMark<span>UGC framing monitor · v<b id="ver" style="font-weight:500">1.4.0</b></span></div>
+  <div class="brand">OnMark<span>UGC framing monitor · v<b id="ver" style="font-weight:500">1.5.0</b></span></div>
   <button class="btn" id="updBtn" hidden style="border-color:var(--go);color:var(--go)">Update ready – reload</button>
   <div class="caminfo" id="camInfo">Camera off</div>
   <span class="rectime" id="recTime" hidden>● 00:00</span>
@@ -120,6 +120,23 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
   </details>
 
   <details open>
+    <summary>Sound while filming</summary>
+    <label class="btn full file">Add sounds (audio or video files)<input type="file" id="sndIn" accept="audio/*,video/*" multiple></label>
+    <div id="sndList"></div>
+    <div id="sndCtl" hidden>
+      <div class="sndrow"><button class="ib" id="sndPlay" title="Preview">▶</button><input type="range" id="sndPos" min="0" max="1000" value="0" aria-label="Sound position"><span class="t" id="sndT">0:00</span></div>
+      <div class="sndrow"><button class="btn" id="sndSetStart">Start from here</button><button class="btn" id="sndZero">From the top</button></div>
+      <p class="note" id="sndStartTxt" style="margin-top:0"></p>
+      <div class="row"><label>Volume in your headphones</label><input type="range" id="sndVol" min="0" max="1" step="0.01"></div>
+      <label class="chk"><input type="checkbox" id="snd_onRec">Play when I hit record, stop when I stop</label>
+      <label class="chk"><input type="checkbox" id="snd_loop">Loop the sound</label>
+      <label class="chk"><input type="checkbox" id="snd_save">Save the sound with each take</label>
+      <label class="chk"><input type="checkbox" id="snd_mix">Also mix it into the take’s audio</label>
+    </div>
+    <p class="note" id="sndNote">Use headphones so your mic doesn’t pick up the sound.</p>
+  </details>
+
+  <details open>
     <summary>Framing</summary>
     <div class="seg" data-seg="aspect"><button data-v="tiktok">TikTok 9:16</button><button data-v="reels">Reels 9:16</button><button data-v="shorts">Shorts 9:16</button><button data-v="feed">IG feed 4:5</button><button data-v="square">1:1</button><button data-v="portrait">3:4</button><button data-v="youtube">YouTube 16:9</button><button data-v="custom">Custom</button></div>
     <div class="row" data-show="aspect:custom"><label>Custom ratio (width : height)</label><input type="number" min="1" max="100" step="0.1" data-k="cw" style="flex:1"><span>:</span><input type="number" min="1" max="100" step="0.1" data-k="ch" style="flex:1"></div>
@@ -156,6 +173,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
     <div class="lbl">What to record</div>
     <div class="seg" data-seg="recWhat"><button data-v="framed">Framed crop</button><button data-v="full">Full camera frame</button></div>
     <div class="row"><label for="cdSel">Countdown</label><select id="cdSel" data-k="countdown"><option value="0">None</option><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></div>
+    <label class="chk"><input type="checkbox" id="autoTakes">Save takes automatically to a folder</label>
+    <div class="note" id="takeFold"></div>
     <p class="note" id="outInfo">Output size shows once the camera is on.</p>
   </details>
 
@@ -534,21 +553,35 @@ function mime(){for(const m of['video/mp4;codecs=avc1.640028,mp4a.40.2','video/m
 async function toggleRec(){if(rec){rec.stop();return}if(counting||!camStream)return;
  const n=+S.countdown||0;if(n){counting=true;const c=$('count');c.style.display='flex';for(let i=n;i>0;i--){c.textContent=i;await new Promise(r=>setTimeout(r,1000))}c.style.display='none';counting=false}
  let vt;if(S.recWhat==='framed'){const[W,H]=recSize();recC.width=W;recC.height=H;drawRec();vt=recC.captureStream(30).getVideoTracks()[0]}else vt=camStream.getVideoTracks()[0];
- const st=new MediaStream([vt]);if(micStream)micStream.getAudioTracks().forEach(t=>st.addTrack(t));
+ const st=new MediaStream([vt]);const mixT=window.OMaudio&&OMaudio.mixTrack(micStream);if(mixT)st.addTrack(mixT);else if(micStream)micStream.getAudioTracks().forEach(t=>st.addTrack(t));
  const m=mime();try{rec=new MediaRecorder(st,m?{mimeType:m,videoBitsPerSecond:16e6}:{videoBitsPerSecond:16e6})}catch(e){rec=new MediaRecorder(st)}
  chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
- rec.onstop=()=>{const type=rec.mimeType||m||'video/webm',blob=new Blob(chunks,{type});const dur=(performance.now()-recStart)/1000;rec=null;addTake(blob,type,dur);$('recBtn').classList.remove('on');$('recBtn').textContent='Record';$('recTime').hidden=true;$('recRing').style.display='none'};
- rec.start(1000);recStart=performance.now();
+ rec.onstop=()=>{const type=rec.mimeType||m||'video/webm',blob=new Blob(chunks,{type});const dur=(performance.now()-recStart)/1000;rec=null;const sp=window.OMaudio?OMaudio.recStop():Promise.resolve(null);const nm=takeName(type);sp.then(snd=>addTake(blob,type,dur,snd,nm));$('recBtn').classList.remove('on');$('recBtn').textContent='Record';$('recTime').hidden=true;$('recRing').style.display='none'};
+ rec.start(1000);recStart=performance.now();window.OMaudio&&OMaudio.recStart();
  if(S.playOnRec&&hasRef){ref.currentTime=0;refDirty=true;ref.play().catch(()=>{})}
  $('recBtn').classList.add('on');$('recBtn').textContent='Stop';$('recTime').hidden=false;$('recRing').style.display='block'}
-function addTake(blob,type,dur){const n=++takeN,ext=type.includes('mp4')?'mp4':'webm',d=new Date(),p2=x=>String(x).padStart(2,'0'),name='OnMark '+d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+' '+p2(d.getHours())+p2(d.getMinutes())+' take-'+p2(n)+((window.OMdir&&OMdir.currentName())?' '+OMdir.currentName().replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim().slice(0,40):'')+'.'+ext;takes.unshift({blob,url:URL.createObjectURL(blob),name,dur,size:blob.size});renderTakes()}
+function takeName(type){const n=++takeN,ext=type.includes('mp4')?'mp4':'webm',d=new Date(),p2=x=>String(x).padStart(2,'0'),name='OnMark '+d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+' '+p2(d.getHours())+p2(d.getMinutes())+' take-'+p2(n)+((window.OMdir&&OMdir.currentName())?' '+OMdir.currentName().replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim().slice(0,40):'')+'.'+ext;return name}
+const DKT=window.onmarkDesktop&&window.onmarkDesktop.saveFile?window.onmarkDesktop:null;
+async function addTake(blob,type,dur,snd,name){const t={blob,url:URL.createObjectURL(blob),name,dur,size:blob.size,snd:snd||null,sndUrl:snd?URL.createObjectURL(snd.blob):'',file:'',sndFile:'',saving:false};
+ if(snd)t.sndName=name.replace(/\.\w+$/,'')+' – sound '+snd.name.replace(/[^\p{L}\p{N} ._-]+/gu,' ').trim().slice(0,30)+'.'+snd.ext;
+ takes.unshift(t);renderTakes();if(DKT&&window.OMaudio&&OMaudio.autoSave())saveTake(t)}
+async function saveTake(t){if(!DKT||t.saving)return;t.saving=true;renderTakes();const base=t.name.replace(/\.\w+$/,''),ext=t.name.split('.').pop();
+ try{t.file=await DKT.saveFile({kind:'takes',name:base,data:await t.blob.arrayBuffer(),ext});if(t.snd)t.sndFile=await DKT.saveFile({kind:'takes',name:t.sndName.replace(/\.\w+$/,''),data:await t.snd.blob.arrayBuffer(),ext:t.snd.ext})}
+ catch(e){alertNote('Couldn’t save the take: '+(e.message||e))}t.saving=false;renderTakes()}
 function renderTakes(){const T=$('takes');T.innerHTML='';if(!takes.length){const p=document.createElement('p');p.className='note';p.textContent='Your recorded takes show up here.';T.appendChild(p);return}
  takes.forEach((t,i)=>{const d=document.createElement('div');d.className='take';const v=document.createElement('video');v.src=t.url;v.controls=true;v.preload='metadata';v.playsInline=true;
   const meta=document.createElement('div');meta.className='meta';const a1=document.createElement('span');a1.textContent=t.name;const a2=document.createElement('span');a2.textContent=fmt(t.dur)+' · '+(t.size/1048576).toFixed(1)+' MB';meta.append(a1,a2);
-  const acts=document.createElement('div');acts.className='acts';const dl=document.createElement('a');dl.className='btn';dl.href=t.url;dl.download=t.name;dl.textContent='Save';
+  const fst=document.createElement('div');fst.className='fstat'+(t.file?'':' no');fst.textContent=t.saving?'Saving to folder…':t.file?'✓ Saved to folder'+(t.sndFile?' with its sound':''):DKT?'Not saved to the folder yet':'';
+  const acts=document.createElement('div');acts.className='acts';let dl;
+  if(DKT){dl=document.createElement('button');dl.className='btn';dl.textContent=t.file?'Show in Finder':'Save to folder';dl.onclick=()=>t.file?DKT.reveal(t.file):saveTake(t)}
+  else{dl=document.createElement('a');dl.className='btn';dl.href=t.url;dl.download=t.name;dl.textContent='Save'}
+  const tr=document.createElement('button');tr.className='btn';tr.textContent='Trim';tr.title='Open in the clip editor to cut it';tr.onclick=()=>window.OMdir&&OMdir.importTake(t.blob,t.name.replace(/\.\w+$/,''));
   const ur=document.createElement('button');ur.className='btn';ur.textContent='Use as reference';ur.onclick=()=>setRef(t.blob,t.name);
-  const del=document.createElement('button');del.className='btn';del.textContent='Delete';del.onclick=()=>{URL.revokeObjectURL(t.url);takes.splice(i,1);renderTakes()};
-  acts.append(dl,ur,del);d.append(v,meta,acts);T.appendChild(d)})}
+  const del=document.createElement('button');del.className='btn';del.onclick=()=>{URL.revokeObjectURL(t.url);if(t.sndUrl)URL.revokeObjectURL(t.sndUrl);takes.splice(i,1);renderTakes()};
+  del.textContent=t.file?'Remove':'Delete';del.title=t.file?'Remove from this list (the saved file stays)':'Delete this take';
+  acts.append(dl,tr,ur,del);d.append(v,meta);if(fst.textContent)d.appendChild(fst);
+  if(t.snd){const au=document.createElement('audio');au.controls=true;au.src=t.sndUrl;au.preload='none';d.appendChild(au);if(!DKT){const sd=document.createElement('a');sd.className='btn';sd.href=t.sndUrl;sd.download=t.sndName;sd.textContent='Save sound';acts.appendChild(sd)}}
+  d.appendChild(acts);T.appendChild(d)})}
 $('recBtn').onclick=toggleRec;
 
 /* ---------- saved setups (IndexedDB) ---------- */
@@ -739,7 +772,7 @@ function renderToBlob(c){return new Promise((res,rej)=>{const v=document.createE
   r.start(250);v.play().then(()=>requestAnimationFrame(tick)).catch(done)}})}
 async function exportClip(c){if(!DK)return;exporting++;foldStatus();
  try{const b=await renderToBlob(c);const ext=(b.type||'').includes('mp4')?'mp4':'webm';
-  const out=await DK.saveClip(safeName(c.name),await b.arrayBuffer(),ext,c.file||'');if(out){c.file=out;await dbDo('clips','readwrite',st=>st.put(c))}}
+  const out=DK.saveFile?await DK.saveFile({kind:'clips',name:safeName(c.name),data:await b.arrayBuffer(),ext,oldPath:c.file||''}):await DK.saveClip(safeName(c.name),await b.arrayBuffer(),ext,c.file||'');if(out){c.file=out;await dbDo('clips','readwrite',st=>st.put(c))}}
  catch(e){alertLib('Couldn’t save “'+c.name+'” to the folder: '+(e.message||e))}
  exporting--;foldStatus();renderClips()}
 async function foldStatus(){if(!DK){$('foldTxt').textContent='Clips are kept inside OnMark. To also save them as video files in a folder, install the latest OnMark desktop app.';return}
@@ -843,10 +876,103 @@ $('libBtn').onclick=openLib;
 function active(){return true}
 window.OMdir={active,modal:()=>!$('lib').hidden,
  aspect:()=>{const c=curClip||clipOf(cur());return Math.min(1.8,Math.max(.4,c&&c.w&&c.h?c.w/c.h:9/16))},
- currentName:()=>{const c=clipOf(cur());return c&&!allDone()?c.name:''}};
+ currentName:()=>{const c=clipOf(cur());return c&&!allDone()?c.name:''},
+ importTake:async(blob,name)=>{let s=sources.find(x=>x.takeName===name);openLib();
+  if(!s){$('edEmpty').hidden=false;$('edEmpty').textContent='Opening take…';const m=await meta(blob);$('edEmpty').textContent='Pick or upload a video to start cutting clips';if(!m)return;s={id:uid(),name,blob,dur:m.dur,w:m.w,h:m.h,added:Date.now(),takeName:name};try{await dbDo('sources','readwrite',st=>st.put(s))}catch(e){alertLib('Couldn’t open the take: '+e.message)}sources.push(s)}
+  openLib();loadSrc(s.id)}};
 addEventListener('keydown',e=>{if(!$('lib').hidden||!active())return;if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='range'&&e.target.type!=='checkbox'&&e.target.type!=='file')return;
  if(e.key==='Enter'){e.preventDefault();mark('done')}else if(e.key==='ArrowRight'){e.preventDefault();mark('skip')}else if(e.key==='ArrowLeft'){e.preventDefault();back()}});
 loadAll().then(()=>{if(idx>=shots.length)idx=0;renderShots();loadCurrent()});
+}
+</script>
+
+<style>
+.snd{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;background:var(--pan2);margin:4px 0;border:1px solid transparent}
+.snd.sel{border-color:var(--go)}
+.snd .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;font-size:13px}
+.snd small{color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums}
+.snd button{min-width:28px;min-height:28px;border-radius:6px;border:1px solid var(--line);background:var(--pan);cursor:pointer;font-size:12px;padding:0 6px}
+.sndrow{display:flex;align-items:center;gap:8px;margin:8px 0}
+.sndrow input[type=range]{flex:1}
+.sndrow .t{font-variant-numeric:tabular-nums;color:var(--mut);font-size:12.5px;white-space:nowrap}
+.take audio{width:100%;height:32px;margin-top:6px}
+.take .fstat{color:var(--go);font-size:12px;margin:2px 2px 6px}
+.take .acts>*{flex:1 1 calc(50% - 6px);white-space:nowrap}
+.take .fstat.no{color:var(--mut)}
+</style>
+<script>
+{
+const $=id=>document.getElementById(id);
+const DK=window.onmarkDesktop||null,DKF=!!(DK&&DK.saveFile);
+const tf=s=>{s=Math.max(0,s||0);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')+'.'+Math.floor((s%1)*10)};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+/* ---------- settings ---------- */
+let A={sel:'',offset:0,vol:.8,onRec:true,loop:false,save:true,mix:false,autoTakes:true};
+try{Object.assign(A,JSON.parse(localStorage.getItem('onmark.audio')||'{}'))}catch(e){}
+const saveA=()=>{try{localStorage.setItem('onmark.audio',JSON.stringify(A))}catch(e){}};
+/* ---------- storage ---------- */
+let dbP=null;
+function idb(){if(!dbP)dbP=new Promise((res,rej)=>{try{const r=indexedDB.open('onmark-audio',1);r.onupgradeneeded=()=>r.result.createObjectStore('tracks',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return dbP}
+async function dbDo(mode,fn){const d=await idb();return new Promise((res,rej)=>{const tx=d.transaction('tracks',mode),q=fn(tx.objectStore('tracks'));tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>rej(tx.error)})}
+let tracks=[],curUrl='';
+/* ---------- audio graph ---------- */
+const el=new Audio();el.preload='auto';
+let ctx=null,srcN=null,gain=null,sndDest=null,mixDest=null,micN=null;
+function graph(){if(!ctx){const C=window.AudioContext||window.webkitAudioContext;ctx=new C();srcN=ctx.createMediaElementSource(el);gain=ctx.createGain();srcN.connect(gain);gain.connect(ctx.destination);sndDest=ctx.createMediaStreamDestination();srcN.connect(sndDest)}
+ gain.gain.value=A.vol;if(ctx.state!=='running')ctx.resume().catch(()=>{})}
+const selTrack=()=>tracks.find(t=>t.id===A.sel);
+function load(){const t=selTrack();if(curUrl){URL.revokeObjectURL(curUrl);curUrl=''}if(!t){el.removeAttribute('src');el.load();ui();return}curUrl=URL.createObjectURL(t.blob);el.src=curUrl;el.currentTime=A.offset||0;ui()}
+/* ---------- UI ---------- */
+function renderList(){const L=$('sndList');L.innerHTML='';
+ const none=document.createElement('div');none.className='snd'+(A.sel?'':' sel');const nn=document.createElement('span');nn.className='nm';nn.textContent='No sound';nn.onclick=()=>{el.pause();A.sel='';saveA();load();renderList()};none.appendChild(nn);L.appendChild(none);
+ tracks.forEach(t=>{const d=document.createElement('div');d.className='snd'+(t.id===A.sel?' sel':'');const n=document.createElement('span');n.className='nm';n.textContent=t.name;n.title=t.name;
+  n.onclick=()=>{el.pause();A.sel=t.id;A.offset=0;saveA();load();renderList()};
+  const m=document.createElement('small');m.textContent=tf(t.dur).replace(/\.\d$/,'');
+  const x=document.createElement('button');x.textContent='×';x.title='Remove sound';x.onclick=async()=>{if(!x.dataset.c){x.dataset.c=1;x.textContent='Delete?';setTimeout(()=>{if(x.isConnected){delete x.dataset.c;x.textContent='×'}},2500);return}
+   await dbDo('readwrite',s=>s.delete(t.id));tracks=tracks.filter(y=>y!==t);if(A.sel===t.id){el.pause();A.sel='';saveA();load()}renderList()};
+  d.append(n,m,x);L.appendChild(d)})}
+function ui(){const t=selTrack();$('sndCtl').hidden=!t;if(!t)return;
+ $('sndPlay').textContent=el.paused?'▶':'❚❚';const D=el.duration||t.dur||0;if(document.activeElement!==$('sndPos'))$('sndPos').value=D?el.currentTime/D*1000:0;
+ $('sndT').textContent=tf(el.currentTime)+' / '+tf(D);$('sndStartTxt').textContent='Recording starts the sound at '+tf(A.offset);
+ $('sndVol').value=A.vol;for(const k of['onRec','loop','save','mix'])$('snd_'+k).checked=!!A[k]}
+setInterval(()=>{if(selTrack())ui()},200);
+$('sndIn').onchange=async e=>{const files=[...e.target.files];e.target.value='';e.target.blur();graph();
+ for(const f of files){const dur=await new Promise(r=>{const a=new Audio();a.preload='metadata';a.src=URL.createObjectURL(f);a.onloadedmetadata=()=>{r(a.duration);URL.revokeObjectURL(a.src)};a.onerror=()=>r(0)});
+  if(!dur){alert2('Couldn’t play '+f.name+' as audio.');continue}
+  const t={id:uid(),name:f.name.replace(/\.[^.]+$/,''),blob:f,dur,added:Date.now()};try{await dbDo('readwrite',s=>s.put(t))}catch(err){alert2('Couldn’t store '+f.name);continue}tracks.push(t);A.sel=t.id;A.offset=0}
+ saveA();load();renderList()};
+function alert2(t){const n=$('sndNote');n.textContent=t;n.style.color='var(--warn)';setTimeout(()=>{n.textContent='Use headphones so your mic doesn’t pick up the sound.';n.style.color=''},5000)}
+$('sndPlay').onclick=()=>{graph();if(el.paused){el.loop=A.loop;el.play().catch(()=>{})}else el.pause();ui()};
+$('sndPos').oninput=e=>{const D=el.duration||0;if(D)el.currentTime=e.target.value/1000*D;ui()};
+$('sndSetStart').onclick=()=>{A.offset=el.currentTime||0;saveA();ui()};
+$('sndZero').onclick=()=>{A.offset=0;el.currentTime=0;saveA();ui()};
+$('sndVol').oninput=e=>{A.vol=+e.target.value;if(gain)gain.gain.value=A.vol;saveA()};
+for(const k of['onRec','loop','save','mix'])$('snd_'+k).onchange=e=>{A[k]=e.target.checked;if(k==='loop')el.loop=A.loop;saveA()};
+/* ---------- recording hooks (called by the main recorder) ---------- */
+let sndRec=null,sndChunks=[],playedForRec=false;
+function aMime(){for(const m of['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm'])if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m))return m;return''}
+window.OMaudio={
+ mixTrack(mic){if(!A.mix||!selTrack())return null;graph();if(!mixDest){mixDest=ctx.createMediaStreamDestination();gain.connect(mixDest)}
+  try{if(micN)micN.disconnect()}catch(e){}micN=null;if(mic&&mic.getAudioTracks().length){micN=ctx.createMediaStreamSource(mic);micN.connect(mixDest)}
+  return mixDest.stream.getAudioTracks()[0]||null},
+ recStart(){const t=selTrack();if(!t)return;graph();playedForRec=false;
+  if(A.onRec){el.loop=A.loop;try{el.currentTime=A.offset||0}catch(e){}el.play().catch(()=>{});playedForRec=true}
+  if(A.save&&(A.onRec||!el.paused)){sndChunks=[];const m=aMime();try{sndRec=new MediaRecorder(sndDest.stream,m?{mimeType:m,audioBitsPerSecond:192000}:undefined);sndRec.ondataavailable=e=>{if(e.data.size)sndChunks.push(e.data)};sndRec.start(500)}catch(e){sndRec=null}}},
+ recStop(){if(playedForRec){el.pause();playedForRec=false}
+  if(!sndRec)return Promise.resolve(null);const r=sndRec;sndRec=null;
+  return new Promise(res=>{r.onstop=()=>{const type=r.mimeType||'audio/webm';const b=new Blob(sndChunks,{type});res(b.size?{blob:b,ext:type.includes('mp4')?'m4a':'webm',name:(selTrack()||{}).name||'sound'}:null)};try{r.stop()}catch(e){res(null)}})},
+ autoSave:()=>DKF&&A.autoTakes
+};
+/* ---------- takes folder (desktop app) ---------- */
+async function takesFolder(){const box=$('takeFold');if(!box)return;
+ if(!DK){box.textContent='Click Save on a take to download it.';return}
+ if(!DKF){box.textContent='To save takes automatically, install the latest OnMark desktop app. Until then, click Save on a take.';return}
+ let p='';try{p=await DK.folder('takes')}catch(e){}
+ box.textContent='';const s=document.createElement('span');s.textContent=(A.autoTakes?'Takes and their sound save automatically to: ':'Auto-save is off. Takes folder: ')+p;box.appendChild(s);
+ const r=document.createElement('div');r.className='row';const o=document.createElement('button');o.className='btn';o.textContent='Show in Finder';o.onclick=()=>DK.openFolder('takes');
+ const c=document.createElement('button');c.className='btn';c.textContent='Change folder…';c.onclick=async()=>{await DK.chooseFolder('takes');takesFolder()};r.append(o,c);box.appendChild(r)}
+$('autoTakes').checked=A.autoTakes;$('autoTakes').closest('label').hidden=!DKF;$('autoTakes').onchange=e=>{A.autoTakes=e.target.checked;saveA();takesFolder()};
+(async()=>{try{tracks=await dbDo('readonly',s=>s.getAll())||[]}catch(e){}tracks.sort((a,b)=>a.added-b.added);if(A.sel&&!selTrack())A.sel='';load();renderList();takesFolder()})();
 }
 </script>
 
